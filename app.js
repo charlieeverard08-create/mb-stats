@@ -140,7 +140,8 @@ function normalise(raw) {
     balances: (w.balances || []).map((b) => ({ bookie: String(b.bookie || ''), balance: Number(b.balance) || 0, updated: String(b.updated || '') })),
     freeBets: (w.freeBets || []).map((f) => ({ id: String(f.id), bookie: String(f.bookie || ''), amount: Number(f.amount) || 0, expiry: toIsoDate(f.expiry), note: String(f.note || '') })),
     notes: String(w.notes || ''),
-    target: Number(w.target) || 0
+    target: Number(w.target) || 0,
+    bank: w.bank == null ? null : Number(w.bank) || 0, pending: Number(w.pending) || 0, bankUpdated: String(w.bankUpdated || '')
   } : null;
   const casino = Array.isArray(raw.casino) ? raw.casino.map((c) => ({
     id: String(c.id), date: toIsoDate(c.date) || iso(new Date()), site: String(c.site || ''), type: String(c.type || ''),
@@ -1095,7 +1096,7 @@ async function submitBet() {
 
 /* ---------- talking to the sheet, with an offline queue ---------- */
 const QUEUE_KEY = 'mb.queue';
-const QUEUEABLE = ['add', 'settle', 'edit', 'setBalance', 'adjustBalance', 'addFreeBet', 'removeFreeBet', 'setTarget', 'casinoAdd', 'casinoUpdate', 'casinoDelete'];
+const QUEUEABLE = ['add', 'settle', 'edit', 'setBalance', 'adjustBalance', 'setBank', 'addFreeBet', 'removeFreeBet', 'setTarget', 'casinoAdd', 'casinoUpdate', 'casinoDelete'];
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const getQueue = () => { try { return JSON.parse(store.get(QUEUE_KEY) || '[]'); } catch (e) { return []; } };
 const setQueue = (q) => { store.set(QUEUE_KEY, JSON.stringify(q)); showQueueState(); };
@@ -1146,6 +1147,7 @@ function queueLabel(p) {
   if (p.action === 'adjustBalance') return (p.moves[0].delta > 0 ? 'Deposit ' : 'Withdrawal ') + p.moves[0].bookie + ' ' + gbp(Math.abs(p.moves[0].delta));
   if (p.action === 'addFreeBet') return 'Free bet ' + p.bookie + ' ' + gbp(p.amount);
   if (p.action === 'removeFreeBet') return 'Remove a free bet';
+  if (p.action === 'setBank') return 'Bank ' + gbp(p.bank);
   if (p.action === 'setTarget') return 'Monthly target ' + gbp(p.target);
   if (p.action === 'casinoAdd') return 'Casino: add ' + p.offer.site;
   if (p.action === 'casinoUpdate') return 'Casino: update ' + p.offer.site;
@@ -1629,6 +1631,51 @@ function openSheet(html) {
   return sheet;
 }
 
+// Everything you'd have once open bets settle as expected: bank + pending + accounts + what open bets pay back.
+function bankroll() {
+  const w = S.data.wallet;
+  const open = S.data.bets.filter((b) => b.status === 'open');
+  const back = r2(sum(open, (b) => n0(b.stake) + n0(b.liability) + n0(b.expected)));
+  const accounts = r2(w.balances.reduce((a, b) => a + b.balance, 0));
+  const bank = n0(w.bank), pending = n0(w.pending);
+  return { bank, pending, accounts, back, open: open.length, total: r2(bank + pending + accounts + back) };
+}
+function bankrollCard() {
+  const w = S.data.wallet;
+  if (w.bank == null) return `<button type="button" class="target-set" id="bankEdit">🏦 Add your bank balance to see your total bankroll</button>`;
+  const r = bankroll();
+  const line = (l, v, sub) => `<div class="br-row"><span>${l}${sub ? `<small>${sub}</small>` : ''}</span><b>${gbp(v)}</b></div>`;
+  return `<section class="card bankroll" id="bankEdit" role="button" tabindex="0">
+    <div class="card-head"><div><h2>Total bankroll</h2><p class="sub">Estimate once open bets settle as expected · tap to update your bank</p></div></div>
+    <div class="tv-hero">${gbp(r.total)}</div>
+    ${line('Bank account', r.bank, w.bankUpdated ? 'Updated ' + esc(agoText(w.bankUpdated)) : '')}
+    ${r.pending ? line('Pending withdrawals', r.pending) : ''}
+    ${line('Bookie and exchange accounts', r.accounts)}
+    ${line('Coming back from open bets', r.back, int(r.open) + ' open · stakes, liability and expected profit')}
+  </section>`;
+}
+function openBank() {
+  const w = S.data.wallet;
+  const sheet = openSheet(`
+    <h2>Bank account</h2><p class="sub">Money in your matched betting bank account. Saved in your sheet.</p>
+    <label class="fl" for="bk-bank">Bank balance £</label>
+    <input id="bk-bank" class="input" inputmode="decimal" value="${w.bank == null ? '' : w.bank}" placeholder="1000">
+    <label class="fl" for="bk-pend">Pending withdrawals £ <span class="muted">(on the way to your bank)</span></label>
+    <input id="bk-pend" class="input" inputmode="decimal" value="${w.pending || ''}" placeholder="0">
+    <button type="button" class="primary" id="bk-save">Save</button>
+    <button type="button" class="text-btn" id="bk-cancel">Cancel</button>
+    <p class="small" id="bk-msg" role="status"></p>`);
+  setTimeout(() => $('#bk-bank', sheet).focus(), 250);
+  $('#bk-cancel', sheet).onclick = closeSettle;
+  $('#bk-save', sheet).onclick = async () => {
+    const bank = pnum($('#bk-bank', sheet).value), pending = pnum($('#bk-pend', sheet).value) || 0, msg = $('#bk-msg', sheet), btn = $('#bk-save', sheet);
+    if (bank == null) { msg.textContent = 'Enter your bank balance.'; msg.className = 'small err'; return; }
+    btn.disabled = true; btn.textContent = 'Saving…';
+    try { await walletPost({ action: 'setBank', bank, pending }); closeSettle(); toast('Bank ' + gbp(bank)); }
+    catch (e) { msg.textContent = e.message; msg.className = 'small err'; btn.disabled = false; btn.textContent = 'Save'; }
+  };
+}
+
 function walletTotals() {
   const w = S.data && S.data.wallet;
   if (!w) return null;
@@ -1725,7 +1772,7 @@ VIEWS.wallet = function (part) {
       </div>
     </div>`;
   }).join('') : `<div class="empty">No free bets. Add them as you get them.</div>`;
-  if (part === 'balances') return `
+  if (part === 'balances') return bankrollCard() + `
     <section class="card" id="balances">
       <div class="card-head"><div><h2>Balances</h2><p class="sub">Tap one to update it</p></div><button type="button" class="chip fb-use" id="balAdd">Log deposit</button></div>
       <div class="list">${balList}</div>
@@ -1755,6 +1802,7 @@ function bindWallet() {
     catch (err) { toast('Not saved: ' + err.message.slice(0, 40)); el.disabled = false; el.textContent = 'Reset to £0'; }
   }));
   const ba = $('#balAdd'); if (ba) ba.onclick = () => openDeposit();
+  const bk = $('#bankEdit'); if (bk) bk.onclick = openBank;
   const be = $('#balEmpty'); if (be) be.onclick = () => { S.showEmpty = !S.showEmpty; render(); };
   const fa = $('#fbAdd'); if (fa) fa.onclick = openFreeBetForm;
   $$('[data-fbuse]').forEach((el) => el.addEventListener('click', () => {

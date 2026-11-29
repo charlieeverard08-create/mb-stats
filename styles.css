@@ -657,3 +657,9 @@ body { font-family: var(--font); -webkit-font-smoothing: antialiased; }
 .zero-btn:hover { background: var(--line); }
 
 .outcome.fta span::before { content: '🎉 '; }
+
+.bankroll { cursor: pointer; }
+.bankroll .tv-hero { margin-bottom: 8px; }
+.br-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.br-row small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.br-row b { font-variant-numeric: tabular-nums; white-space: nowrap; }
