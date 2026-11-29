@@ -637,3 +637,5 @@ body { font-family: var(--font); -webkit-font-smoothing: antialiased; }
 
 .row.bal-zero { opacity: .6; }
 .row.bal-zero .amt { font-weight: 500; }
+
+.multi-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }

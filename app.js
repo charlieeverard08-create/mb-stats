@@ -891,6 +891,7 @@ function calcFields() {
       <div><label class="fl" for="f-amt">${amtLabel}</label><input id="f-amt" class="input" inputmode="decimal" value="${esc(f.amount)}" placeholder="10"></div>
       <div><label class="fl" for="f-lo">${kind === 'ew' ? 'Win lay odds' : 'Lay odds'}</label><input id="f-lo" class="input" inputmode="decimal" value="${esc(f.layOdds)}" placeholder="2.60"></div>
     </div>
+    ${kind === 'normal' || kind === 'snr' || kind === '2up' ? `<div class="multi-row"><button type="button" class="chip sm" id="addLeg">+ Another lay (multi-lay)</button>${parseLegs(f.layOdds).length ? '<button type="button" class="chip sm" id="oneLeg">Back to one lay</button>' : ''}</div>` : ''}
     ${kind === 'refund' ? `
     <div class="grid2f">
       <div><label class="fl" for="f-ref">Refund if it loses £</label><input id="f-ref" class="input" inputmode="decimal" value="${esc(f.refund)}" placeholder="Same as stake"></div>
@@ -1004,6 +1005,15 @@ function bindAdd() {
   bindField('#f-book', 'book'); bindField('#f-match', 'match');
   function bindCalcFields() {
     bindField('#f-bo', 'backOdds'); bindField('#f-amt', 'amount'); bindField('#f-lo', 'layOdds');
+    const al = $('#addLeg'), ol = $('#oneLeg'), lo = $('#f-lo');
+    if (al) al.onclick = () => {
+      const v = String(f.layOdds || '').trim().replace(/\/+$/, '');
+      f.layOdds = v ? v + '/' : '';
+      refreshFields();
+      const el = $('#f-lo'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+    };
+    if (ol) ol.onclick = () => { f.layOdds = String(f.layOdds).split('/')[0].trim(); refreshFields(); };
+    if (lo) lo.addEventListener('input', () => { const on = !!parseLegs(lo.value).length; if (on !== !!$('#oneLeg')) { const pos = lo.selectionStart; refreshFields(); const el = $('#f-lo'); el.focus(); el.setSelectionRange(pos, pos); } });
     bindField('#f-ref', 'refund'); bindField('#f-keep', 'keep'); bindField('#f-plo', 'placeLay'); bindField('#f-cl', 'customLay');
     $$('[data-mode]').forEach((b) => b.addEventListener('click', () => { f.mode = b.dataset.mode; refreshFields(); }));
     $$('[data-terms]').forEach((b) => b.addEventListener('click', () => { f.ewTerms = b.dataset.terms; refreshFields(); }));
