@@ -24,6 +24,13 @@ const toNum = (v) => {
   return isFinite(n) ? n : null;
 };
 const n0 = (v) => v || 0;
+// Multi-lay odds written like "12/14" or "7.6 / 16" (comma decimals allowed). Returns [] for a single lay.
+function parseLegs(v) {
+  const t = String(v == null ? '' : v);
+  if (!t.includes('/')) return [];
+  const legs = t.split('/').map((x) => parseFloat(x.replace(',', '.').replace(/[^0-9.]/g, ''))).filter((n) => isFinite(n) && n > 1);
+  return legs.length > 1 ? legs : [];
+}
 const r2 = (v) => Math.round(v * 100) / 100;
 const sum = (arr, f) => arr.reduce((a, x) => a + n0(f(x)), 0);
 const GBP = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' });
@@ -103,6 +110,7 @@ function normalise(raw) {
     backOdds: toNum(b['Back Odds']),
     layOdds: toNum(b['Lay Odds']),
     layOddsRaw: b['Lay Odds'] == null ? '' : String(b['Lay Odds']),
+    legs: parseLegs(b['Lay Odds']),
     rawType: String(b['Bet Type'] || '').trim(),
     layReturn: toNum(b['Lay Return']),
     stake: toNum(b['Back Stake']),
@@ -907,7 +915,16 @@ function calcAdd() {
   if (!bo || !amt || !lo || bo <= 1 || lo <= 1) return null;
   const outcomes = [];
   let lays, expected;
-  if (kind === 'snr') {
+  const legs = parseLegs(f.layOdds);
+  if (legs.length) {
+    // Multi-lay: each lay returns the same as the back bet, so the result is the same whatever happens.
+    if (kind !== 'normal' && kind !== 'snr' && kind !== '2up') return { need: 'Multi-lay works for standard bets, boosts and free bets.' };
+    const snr = kind === 'snr', B = snr ? amt * (bo - 1) : amt * bo;
+    const st = legs.map((o) => B / (o - c));
+    const allLaysWin = st.reduce((a, x) => a + x * (1 - c), 0) - (snr ? 0 : amt);
+    outcomes.push(['If back wins', allLaysWin], ['If all lays win', allLaysWin]);
+    lays = legs.map((o, i) => [st[i], o, 'leg ' + (i + 1)]); expected = allLaysWin;
+  } else if (kind === 'snr') {
     const L = (amt * (bo - 1)) / (lo - c);
     const backWins = amt * (bo - 1) - L * (lo - 1), layWins = L * (1 - c);
     outcomes.push(['If back wins', backWins], ['If lay wins', layWins]);
@@ -971,7 +988,7 @@ function renderCalc() {
       <div><span class="muted">Expected</span><b class="${tone(fig.expected)}">${signed(fig.expected)}</b></div>
       ${c.outcomes.map(([l, v]) => `<div><span class="muted">${esc(l)}</span><b class="${tone(v)}">${signed(v)}</b></div>`).join('')}
     </div>
-    ${c.kind === 'normal' || c.kind === '2up' ? `<p class="small muted calc-note">${S.form.mode === 'under' ? 'Underlay: you break even if the lay wins and profit if the back wins.' : S.form.mode === 'over' ? 'Overlay: you break even if the back wins and profit if the lay wins.' : S.form.mode === 'custom' ? 'Expected is the worse of the two outcomes.' : 'Standard: the same result whichever side wins.'}</p>` : ''}`;
+    ${c.lays.length > 1 && c.lays[0].market.startsWith('leg') ? `<p class="small muted calc-note">Multi-lay: each lay returns the same as your back bet. Saved as one bet with the lays added together.</p>` : c.kind === 'normal' || c.kind === '2up' ? `<p class="small muted calc-note">${S.form.mode === 'under' ? 'Underlay: you break even if the lay wins and profit if the back wins.' : S.form.mode === 'over' ? 'Overlay: you break even if the back wins and profit if the lay wins.' : S.form.mode === 'custom' ? 'Expected is the worse of the two outcomes.' : 'Standard: the same result whichever side wins.'}</p>` : ''}`;
 }
 
 function bindAdd() {
@@ -1019,7 +1036,7 @@ async function submitBet() {
   const bet = {
     bookmaker: f.book.trim(), match: f.match.trim(), type: f.type,
     backOdds: pnum(f.backOdds), stake: snr ? 0 : (kind === 'ew' ? (amt || 0) * 2 : amt || 0), freeBet: snr ? amt || 0 : 0,
-    layOdds: pnum(f.layOdds), layReturn: fig.layReturn, liability: fig.liability, expected: fig.expected
+    layOdds: parseLegs(f.layOdds).length ? parseLegs(f.layOdds).join('/') : pnum(f.layOdds), layReturn: fig.layReturn, liability: fig.liability, expected: fig.expected
   };
   btn.disabled = true; btn.textContent = 'Adding…'; msg.textContent = 'Sending to your sheet…'; msg.className = 'small muted';
   try {
@@ -1163,7 +1180,9 @@ function checkBet(b) {
   let issue = '';
   const kind = calcKind(b.rawType || b.type);
   const lo = b.layOdds, LR = b.layReturn, L = b.liability;
-  if (kind !== 'refund' && kind !== 'ew' && lo > 1 && LR != null && L != null && LR > 0) {
+  if (b.legs && b.legs.length) {
+    if (LR != null && L != null && LR > 0 && LR - L <= 0) issue = 'Lay return is less than the liability';
+  } else if (kind !== 'refund' && kind !== 'ew' && lo > 1 && LR != null && L != null && LR > 0) {
     const layStake = LR - L;
     const should = layStake * (lo - 1);
     if (layStake <= 0) issue = 'Lay return is less than the liability';
@@ -1447,8 +1466,25 @@ function movesForAdd(bet) {
   if (bet.liability > 0 && S.exchange) m.push({ bookie: S.exchange, delta: -r2(bet.liability) });
   return m;
 }
+// Splits a multi-lay's totals back into each lay, assuming each lay returns the same (how you set them).
+function multiLegs(b) {
+  if (!b.legs || !b.legs.length || b.layReturn == null || !(b.layReturn > 0)) return null;
+  const each = b.layReturn / b.legs.length;
+  return b.legs.map((o) => { const s = each / o; return { o, s, L: s * (o - 1), R: each }; });
+}
 function movesForSettle(b, out, layStake) {
   const snr = SNR_TYPES.includes(b.type);
+  if (out.startsWith('back:')) {
+    const multi = multiLegs(b), j = Number(out.slice(5)), c = (S.commission || 0) / 100;
+    const m = [];
+    const back = snr ? n0(b.fb) * (b.backOdds - 1) : n0(b.stake) * b.backOdds;
+    if (back > 0) m.push({ bookie: b.rawBook || b.book, delta: r2(back) });
+    if (multi && S.exchange) {
+      const ex = multi.reduce((a, l, i) => a + (i === j ? 0 : l.L + l.s * (1 - c)), 0);
+      if (ex > 0) m.push({ bookie: S.exchange, delta: r2(ex) });
+    }
+    return m;
+  }
   if (out === 'back' && b.backOdds > 1) {
     const back = snr ? n0(b.fb) * (b.backOdds - 1) : n0(b.stake) * b.backOdds;
     return back > 0 ? [{ bookie: b.rawBook || b.book, delta: r2(back) }] : [];
@@ -1473,9 +1509,13 @@ function openSettle(b) {
   const amt = n0(snr ? b.fb : b.stake);
   const layStake = b.layReturn != null && b.liability != null ? b.layReturn - b.liability
     : b.liability != null && b.layOdds > 1 ? b.liability / (b.layOdds - 1) : null;
-  if (b.backOdds && b.liability != null) backWins = r2(amt * (b.backOdds - 1) - b.liability);
-  if (layStake != null) layWins = r2(layStake * (1 - (S.commission || 0) / 100) - (snr ? 0 : amt));
-  if (backWins == null && calc) backWins = calc.backWins;
+  const c = (S.commission || 0) / 100;
+  const multi = multiLegs(b);
+  if (multi) backWins = null;
+  else if (b.backOdds && b.liability != null) backWins = r2(amt * (b.backOdds - 1) - b.liability);
+  if (layStake != null) layWins = r2(layStake * (1 - c) - (snr ? 0 : amt));
+  if (backWins == null && calc && !multi) backWins = calc.backWins;
+  const legWins = multi ? multi.map((l, j) => r2(amt * (b.backOdds - 1) - l.L + multi.reduce((a, x, i) => a + (i === j ? 0 : x.s * (1 - c)), 0))) : [];
   if (layWins == null && calc) layWins = calc.layWins;
   const start = b.expected != null ? b.expected : '';
   const sheet = $('#sheet');
@@ -1485,7 +1525,8 @@ function openSettle(b) {
     <p class="sub">${esc(b.book)} · ${esc(b.type)} · ${fmtDay(b.date)}</p>
     <div class="outcomes">
       ${backWins != null ? `<button type="button" class="outcome" data-out="back" data-val="${backWins}"><span>Back won</span><b class="${tone(backWins)}">${signed(backWins)}</b></button>` : ''}
-      ${layWins != null ? `<button type="button" class="outcome" data-out="lay" data-val="${layWins}"><span>Lay won</span><b class="${tone(layWins)}">${signed(layWins)}</b></button>` : ''}
+      ${multi ? multi.map((l, j) => `<button type="button" class="outcome" data-out="back:${j}" data-val="${legWins[j]}"><span>Back won · lay at ${esc(String(l.o))} lost</span><b class="${tone(legWins[j])}">${signed(legWins[j])}</b></button>`).join('') : ''}
+      ${layWins != null ? `<button type="button" class="outcome" data-out="lay" data-val="${layWins}"><span>${multi ? 'Back lost · all lays won' : 'Lay won'}</span><b class="${tone(layWins)}">${signed(layWins)}</b></button>` : ''}
     </div>
     <label class="fl" for="st-profit">Actual profit £</label>
     <input id="st-profit" class="input" inputmode="text" value="${esc(start)}">
@@ -1515,7 +1556,7 @@ function openSettle(b) {
       // Which side won: the button tapped (if the number wasn't changed after), else whichever figure matches.
       const near = (x) => x != null && Math.abs(x - v) < 0.015;
       let out = picked && near(pnum($(`.outcome[data-out="${picked}"]`, sheet).dataset.val)) ? picked : '';
-      if (!out) out = near(backWins) && !near(layWins) ? 'back' : near(layWins) && !near(backWins) ? 'lay' : '';
+      if (!out && !multi) out = near(backWins) && !near(layWins) ? 'back' : near(layWins) && !near(backWins) ? 'lay' : '';
       const moves = movesForSettle(b, out, layStake);
       const j = await postSheet({ action: 'settle', row: b.row, date: b.date, bookmaker: b.rawBook || b.book, match: b.match, profit: v, moves }, true);
       closeSettle();
