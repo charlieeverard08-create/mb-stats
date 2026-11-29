@@ -1696,7 +1696,7 @@ VIEWS.wallet = function (part) {
   const balRow = (b) => `
     <div class="row tap${b.balance < 0 ? ' bal-neg' : ''}${b.balance === 0 ? ' bal-zero' : ''}" data-bal="${esc(b.bookie)}">
       ${avatar(b.bookie)}
-      <div class="main"><div class="title">${esc(b.bookie)}</div><div class="meta">${b.balance < 0 ? '<span class="neg">Log a deposit?</span>' : b.updated ? 'Updated ' + esc(agoText(b.updated)) : 'No balance yet'}</div></div>
+      <div class="main"><div class="title">${esc(b.bookie)}</div><div class="meta">${b.balance < 0 ? `<span class="neg">Log a deposit?</span> <button type="button" class="zero-btn" data-zero="${esc(b.bookie)}">Reset to £0</button>` : b.updated ? 'Updated ' + esc(agoText(b.updated)) : 'No balance yet'}</div></div>
       <div class="right"><div class="amt${b.balance < 0 ? ' neg' : ''}">${gbp(b.balance)}</div></div>
     </div>`;
   const fbs = w.freeBets.slice().sort((a, b) => (a.expiry || '9999') < (b.expiry || '9999') ? -1 : 1);
@@ -1736,6 +1736,13 @@ function bindWallet() {
   const back = $('#walletBack'); if (back) back.onclick = () => { S.tab = 'overview'; render(); };
   if (!S.data.wallet) return;
   $$('[data-bal]').forEach((el) => el.addEventListener('click', () => openBalance(el.dataset.bal)));
+  $$('[data-zero]').forEach((el) => el.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    const bookie = el.dataset.zero;
+    el.disabled = true; el.textContent = 'Saving…';
+    try { await walletPost({ action: 'setBalance', bookie, balance: 0 }); toast(bookie + ' reset to £0'); }
+    catch (err) { toast('Not saved: ' + err.message.slice(0, 40)); el.disabled = false; el.textContent = 'Reset to £0'; }
+  }));
   const ba = $('#balAdd'); if (ba) ba.onclick = () => openDeposit();
   const be = $('#balEmpty'); if (be) be.onclick = () => { S.showEmpty = !S.showEmpty; render(); };
   const fa = $('#fbAdd'); if (fa) fa.onclick = openFreeBetForm;
