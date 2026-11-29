@@ -639,3 +639,16 @@ body { font-family: var(--font); -webkit-font-smoothing: antialiased; }
 .row.bal-zero .amt { font-weight: 500; }
 
 .multi-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+
+:root { --lay: hsl(212 85% 62%); }
+:root[data-theme="light"] { --lay: hsl(212 80% 50%); }
+.tv-hero { font-size: 34px; font-weight: 800; letter-spacing: -.02em; margin: 2px 0 12px; font-variant-numeric: tabular-nums; }
+.tv-split { display: flex; height: 12px; border-radius: 99px; overflow: hidden; background: var(--panel2); }
+.tv-split i { display: block; background: var(--accent); }
+.tv-split i.lay { background: var(--lay); }
+.tv-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0 14px; font-size: 13px; color: var(--muted); }
+.tv-legend b { color: var(--fg); }
+.tv-legend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--accent); margin-right: 6px; vertical-align: -1px; }
+.tv-legend .sw.lay { background: var(--lay); }
+.tv-kpis { margin-bottom: 6px; }
+.tv-h { font-size: 15px; margin: 18px 0 8px; }

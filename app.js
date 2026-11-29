@@ -252,7 +252,27 @@ function compute() {
     return { book: name, bets: mine.length, profit: r2(sum(mine, (b) => b.profit)) };
   }).sort((a, b) => b.profit - a.profit);
 
-  return { P, k, inPeriod, open, daily, buckets, types, books, gubbedBooks };
+  // turnover: back stakes at bookies + lay liability at the exchange (same as your sheet's Total Spending)
+  const exKey = logoKey(S.exchange || '');
+  const isEx = (b) => exKey && logoKey(b.book) === exKey;
+  const tv = { back: 0, lay: 0, fb: 0, bets: inPeriod.length, biggest: null };
+  const tvBooks = new Map(), tvBuckets = new Map();
+  inPeriod.forEach((b) => {
+    const st = n0(b.stake), L = n0(b.liability);
+    const onBook = isEx(b) ? 0 : st, onEx = L + (isEx(b) ? st : 0);
+    tv.back += onBook; tv.lay += onEx; tv.fb += n0(b.fb);
+    if (onBook) tvBooks.set(b.book, n0(tvBooks.get(b.book)) + onBook);
+    const key = P.daily ? b.date : String(b.date || '').slice(0, 7);
+    if (key) { const o = tvBuckets.get(key) || { back: 0, lay: 0 }; o.back += onBook; o.lay += onEx; tvBuckets.set(key, o); }
+    if (!tv.biggest || st + L > tv.biggest.total) tv.biggest = { total: st + L, b };
+  });
+  tv.total = tv.back + tv.lay;
+  tv.roi = tv.total ? (profit / tv.total) * 100 : null;
+  tv.books = Array.from(tvBooks.entries()).map(([book, v]) => ({ book, v })).sort((a, b) => b.v - a.v);
+  if (P.daily) { for (let t = parseIso(P.start); iso(t) <= P.end; t = addDays(t, 1)) if (!tvBuckets.has(iso(t))) tvBuckets.set(iso(t), { back: 0, lay: 0 }); }
+  tv.buckets = Array.from(tvBuckets.entries()).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([key, o]) => ({ key, gran: P.daily ? 'day' : 'month', back: r2(o.back), lay: r2(o.lay) }));
+
+  return { P, k, inPeriod, open, daily, buckets, types, books, gubbedBooks, tv };
 }
 
 /* ---------- loading ---------- */
@@ -511,6 +531,7 @@ const VIEWS = {
       </div>
       <section class="card"><h2>Running total</h2><p class="sub">Settled profit added up day by day</p><div class="chart" id="ch-cum" style="min-height:230px"></div></section>
       <section class="card"><h2>${C.P.daily ? 'Profit by day' : 'Profit by month'}</h2><p class="sub">Settled bets</p><div class="chart" id="ch-bars"></div></section>
+      ${turnoverCard()}
     </div>`;
   },
 
@@ -660,6 +681,7 @@ function bindView() {
   }));
   const dt = $('#dayToday'); if (dt) dt.onclick = () => { S.day = null; render(); };
   $$('[data-stats]').forEach((b) => b.addEventListener('click', () => { S.statsTab = b.dataset.stats; render(); }));
+  const tva = $('#tvAll'); if (tva) tva.onclick = () => { S.tvAll = !S.tvAll; render(); };
   $$('[data-offers]').forEach((b) => b.addEventListener('click', () => { S.offersTab = b.dataset.offers; render(); }));
   $$('[data-go]').forEach((b) => b.addEventListener('click', () => {
     const [tab, sub] = b.dataset.go.split(':');
@@ -2276,9 +2298,59 @@ function onPoint(target, fn, leave) {
   target.addEventListener('pointerdown', handler);
   target.addEventListener('pointerleave', leave);
 }
-const ACCENT = 'var(--accent)', BAD = 'var(--bad)';
+const ACCENT = 'var(--accent)', BAD = 'var(--bad)', LAYC = 'var(--lay)';
+
+function turnoverCard() {
+  const t = C.tv;
+  if (!t || !t.total) return '';
+  const pb = (t.back / t.total) * 100;
+  const top = t.books.slice(0, S.tvAll ? 50 : 5), max = Math.max(1, ...t.books.map((x) => x.v));
+  const big = t.biggest && t.biggest.b;
+  return `<section class="card turnover">
+    <h2>Total staked</h2><p class="sub">Back stakes plus lay liability ${esc(C.P.phrase)}${S.book ? ' at ' + esc(S.book) : ''}</p>
+    <div class="tv-hero">${gbp(t.total)}</div>
+    <div class="tv-split" role="img" aria-label="${gbp0(t.back)} at bookies, ${gbp0(t.lay)} on the exchange"><i style="width:${pb}%"></i><i class="lay" style="width:${100 - pb}%"></i></div>
+    <div class="tv-legend"><span><b class="sw"></b>Bookies <b>${gbp0(t.back)}</b></span><span><b class="sw lay"></b>${esc(S.exchange || 'Exchange')} <b>${gbp0(t.lay)}</b></span></div>
+    <div class="kpis tv-kpis">
+      <div class="kpi"><div class="label">Profit per £100</div><div class="big ${tone(t.roi)}">${t.roi == null ? '—' : gbp(t.roi)}</div><div class="foot">${C.k.profit ? gbp(C.k.profit) + ' profit' : 'Settled profit'}</div></div>
+      <div class="kpi"><div class="label">Free bets used</div><div class="big">${gbp0(t.fb)}</div><div class="foot">Not counted above</div></div>
+      <div class="kpi"><div class="label">Bets placed</div><div class="big">${int(t.bets)}</div><div class="foot">${gbp(t.bets ? t.back / t.bets : 0)} average back stake</div></div>
+      <div class="kpi"><div class="label">Biggest bet</div><div class="big">${big ? gbp0(t.biggest.total) : '—'}</div><div class="foot">${big ? esc(big.book + (big.match ? ' · ' + big.match : '')) : ''}</div></div>
+    </div>
+    <h3 class="tv-h">${C.P.daily ? 'Staked by day' : 'Staked by month'}</h3>
+    <div class="chart" id="ch-tv"></div>
+    <h3 class="tv-h">Staked at each bookie</h3>
+    <div class="list">${top.map((x) => `
+      <div class="row">${avatar(x.book)}<div class="main"><div class="title">${esc(x.book)}</div><div class="bar"><i style="width:${(x.v / max) * 100}%"></i></div></div><div class="right"><div class="amt">${gbp0(x.v)}</div></div></div>`).join('')}</div>
+    ${t.books.length > 5 ? `<button class="more" id="tvAll">${S.tvAll ? 'Show top 5' : 'Show all ' + t.books.length}</button>` : ''}
+  </section>`;
+}
+
+function stackChart(el, rows) {
+  if (!rows.length || !rows.some((r) => r.back || r.lay)) { el.innerHTML = `<div class="empty">Nothing staked in this period.</div>`; return; }
+  const daily = rows[0].gran === 'day';
+  const W = el.clientWidth || 320, H = 200, mt = 10, mb = 24;
+  const hi = Math.max(1, ...rows.map((r) => r.back + r.lay));
+  const Y = (v) => mt + (1 - v / hi) * (H - mt - mb);
+  const step = (W - 4) / rows.length, bw = Math.max(1, step * (daily ? 0.78 : 0.7));
+  const xOf = (i) => 2 + i * step + (step - bw) / 2;
+  const every = Math.max(1, Math.ceil((daily ? 44 : 30) / step));
+  const label = (r) => (daily ? fmtShort(r.key) : fmtMon(r.key));
+  el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Stacked bar chart of money staked by ${daily ? 'day' : 'month'}">
+    ${rows.map((r, i) => `${r.lay ? `<rect x="${xOf(i)}" width="${bw}" y="${Y(r.back + r.lay)}" height="${Math.max(1, Y(r.back) - Y(r.back + r.lay))}" style="fill:${LAYC}"/>` : ''}${r.back ? `<rect x="${xOf(i)}" width="${bw}" y="${Y(r.back)}" height="${Math.max(1, Y(0) - Y(r.back))}" style="fill:${ACCENT}"/>` : ''}`).join('')}
+    <line class="axis" x1="2" x2="${W - 2}" y1="${Y(0)}" y2="${Y(0)}"/>
+    ${rows.map((r, i) => i % every === 0 ? `<text class="tick" x="${Math.min(W - textW(label(r)) / 2, Math.max(textW(label(r)) / 2, xOf(i) + bw / 2))}" y="${H - 6}" text-anchor="middle">${esc(label(r))}</text>` : '').join('')}
+  </svg>`;
+  const svg = el.querySelector('svg'), tip = tipFor(el);
+  onPoint(svg, (px) => {
+    const i = Math.max(0, Math.min(rows.length - 1, Math.floor((px - 2) / step)));
+    const r = rows[i];
+    showTip(tip, el, xOf(i) + bw / 2, Y(r.back + r.lay), daily ? fmtDay(r.key) : fmtMonthLong(r.key), [['Total', gbp(r.back + r.lay)], ['Bookies', gbp(r.back)], [S.exchange || 'Exchange', gbp(r.lay)]]);
+  }, () => { tip.style.display = 'none'; });
+}
 
 function drawCharts() {
+  const tvc = $('#ch-tv'); if (tvc) stackChart(tvc, C.tv.buckets);
   const cum = $('#ch-cum'); if (cum) lineChart(cum, C.daily);
   const bars = $('#ch-bars'); if (bars) barChart(bars, C.buckets);
   const types = $('#ch-types'); if (types) hbarChart(types, C.types);
