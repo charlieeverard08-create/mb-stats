@@ -1537,7 +1537,7 @@ function movesForSettle(b, out, layStake) {
 }
 function movesText(moved) {
   if (!moved || !moved.length) return '';
-  return ' · ' + moved.map((x) => x.bookie + ' ' + signed(x.delta)).join(', ');
+  return ' · ' + moved.map((x) => x.bookie + ' ' + signed(x.delta) + (x.deposit ? ' (assumed ' + gbp(x.deposit) + ' deposit)' : '')).join(', ');
 }
 
 /* ---------- settle an open bet ---------- */
@@ -1798,7 +1798,7 @@ function bindWallet() {
     e.stopPropagation();
     const bookie = el.dataset.zero;
     el.disabled = true; el.textContent = 'Saving…';
-    try { await walletPost({ action: 'setBalance', bookie, balance: 0 }); toast(bookie + ' reset to £0'); }
+    try { await walletPost({ action: 'setBalance', bookie, balance: 0 }); toast(bookie + ' reset to £0' + (S.data.wallet.bank != null ? ' · bank updated' : '')); }
     catch (err) { toast('Not saved: ' + err.message.slice(0, 40)); el.disabled = false; el.textContent = 'Reset to £0'; }
   }));
   const ba = $('#balAdd'); if (ba) ba.onclick = () => openDeposit();
@@ -1876,7 +1876,7 @@ function openDeposit() {
   const names = allAccounts().sort((a, b) => b.balance - a.balance || a.bookie.toLowerCase().localeCompare(b.bookie.toLowerCase())).map((a) => a.bookie);
   let dir = 1;
   const sheet = openSheet(`
-    <h2>Log a deposit</h2><p class="sub">Adds to that account's balance</p>
+    <h2>Log a deposit</h2><p class="sub">Moves money between your bank and that account</p>
     <div class="seg" role="group" aria-label="Type"><button type="button" data-dir="1" aria-selected="true">Deposit</button><button type="button" data-dir="-1" aria-selected="false">Withdrawal</button></div>
     <label class="fl" for="dep-name">Bookie or exchange</label>
     <input id="dep-name" class="input" list="dl-dep" autocapitalize="words" placeholder="Start typing, e.g. Betfred">
@@ -1923,6 +1923,7 @@ function openBalance(name) {
     ${cur ? '' : `<label class="fl" for="bal-name">Bookie or exchange</label><input id="bal-name" class="input" list="dl-wallet" autocapitalize="words" placeholder="e.g. Smarkets">${bookieOptions()}`}
     <label class="fl" for="bal-amt">Balance £</label>
     <input id="bal-amt" class="input" inputmode="decimal" value="${cur ? esc(cur.balance) : ''}" placeholder="0.00">
+    ${cur && cur.balance && S.data.wallet.bank != null ? `<p class="small muted">Setting it to £0 counts as ${cur.balance > 0 ? 'a withdrawal to' : 'a deposit from'} your bank.</p>` : ''}
     <button type="button" class="primary" id="bal-save">Save</button>
     ${real && !inBets ? '<button type="button" class="text-btn neg" id="bal-del">Remove this account</button>' : ''}
     <button type="button" class="text-btn" id="bal-cancel">Cancel</button>
