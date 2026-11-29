@@ -1521,6 +1521,13 @@ function movesForSettle(b, out, layStake) {
     const back = snr ? n0(b.fb) * (b.backOdds - 1) : n0(b.stake) * b.backOdds;
     return back > 0 ? [{ bookie: b.rawBook || b.book, delta: r2(back) }] : [];
   }
+  if (out === 'fta') {
+    const m = [];
+    const back = n0(b.stake) * b.backOdds;
+    if (back > 0) m.push({ bookie: b.rawBook || b.book, delta: r2(back) });
+    if (b.liability > 0 && layStake != null && S.exchange) m.push({ bookie: S.exchange, delta: r2(b.liability + layStake * (1 - (S.commission || 0) / 100)) });
+    return m;
+  }
   if (out === 'lay' && b.liability > 0 && layStake != null && S.exchange) {
     return [{ bookie: S.exchange, delta: r2(b.liability + layStake * (1 - (S.commission || 0) / 100)) }];
   }
@@ -1549,6 +1556,8 @@ function openSettle(b) {
   if (backWins == null && calc && !multi) backWins = calc.backWins;
   const legWins = multi ? multi.map((l, j) => r2(amt * (b.backOdds - 1) - l.L + multi.reduce((a, x, i) => a + (i === j ? 0 : x.s * (1 - c)), 0))) : [];
   if (layWins == null && calc) layWins = calc.layWins;
+  // 2up paid early, then the lay also won: win at the bookie and on the exchange.
+  const ftaWins = /2\s*up/i.test(b.type) && !snr && b.backOdds > 1 && layStake != null ? r2(amt * (b.backOdds - 1) + layStake * (1 - c)) : null;
   const start = b.expected != null ? b.expected : '';
   const sheet = $('#sheet');
   sheet.innerHTML = `<div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="st-title">
@@ -1559,6 +1568,7 @@ function openSettle(b) {
       ${backWins != null ? `<button type="button" class="outcome" data-out="back" data-val="${backWins}"><span>Back won</span><b class="${tone(backWins)}">${signed(backWins)}</b></button>` : ''}
       ${multi ? multi.map((l, j) => `<button type="button" class="outcome" data-out="back:${j}" data-val="${legWins[j]}"><span>Back won · lay at ${esc(String(l.o))} lost</span><b class="${tone(legWins[j])}">${signed(legWins[j])}</b></button>`).join('') : ''}
       ${layWins != null ? `<button type="button" class="outcome" data-out="lay" data-val="${layWins}"><span>${multi ? 'Back lost · all lays won' : 'Lay won'}</span><b class="${tone(layWins)}">${signed(layWins)}</b></button>` : ''}
+      ${ftaWins != null ? `<button type="button" class="outcome fta" data-out="fta" data-val="${ftaWins}"><span>Paid early · lay won</span><b class="pos">${signed(ftaWins)}</b></button>` : ''}
     </div>
     <label class="fl" for="st-profit">Actual profit £</label>
     <input id="st-profit" class="input" inputmode="text" value="${esc(start)}">
@@ -1589,6 +1599,7 @@ function openSettle(b) {
       const near = (x) => x != null && Math.abs(x - v) < 0.015;
       let out = picked && near(pnum($(`.outcome[data-out="${picked}"]`, sheet).dataset.val)) ? picked : '';
       if (!out && !multi) out = near(backWins) && !near(layWins) ? 'back' : near(layWins) && !near(backWins) ? 'lay' : '';
+      if (!out && ftaWins != null && near(ftaWins)) out = 'fta';
       const moves = movesForSettle(b, out, layStake);
       const j = await postSheet({ action: 'settle', row: b.row, date: b.date, bookmaker: b.rawBook || b.book, match: b.match, profit: v, moves }, true);
       closeSettle();

@@ -655,3 +655,5 @@ body { font-family: var(--font); -webkit-font-smoothing: antialiased; }
 
 .zero-btn { margin-left: 6px; padding: 3px 10px; border-radius: 99px; border: 0; background: var(--panel2); color: var(--fg); font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; vertical-align: 1px; }
 .zero-btn:hover { background: var(--line); }
+
+.outcome.fta span::before { content: '🎉 '; }
