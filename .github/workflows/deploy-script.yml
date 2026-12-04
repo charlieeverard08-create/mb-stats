@@ -1,0 +1,86 @@
+# Uploads script/DashboardData.gs to your Apps Script project and redeploys the web app
+# (same URL, new version) whenever that file changes on main.
+#
+# Needs three repository secrets (Settings > Secrets and variables > Actions):
+#   CLASPRC_JSON   contents of the .clasprc.json file that `clasp login` creates
+#   SCRIPT_ID      the Apps Script project's Script ID
+#   DEPLOYMENT_ID  the web app's Deployment ID
+# Until they exist, the job is skipped with a warning instead of failing.
+
+name: Deploy Apps Script
+
+on:
+  push:
+    branches: [main]
+    paths: ['script/**']
+  workflow_dispatch:
+
+concurrency:
+  group: apps-script-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the secrets are set up
+        id: check
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          SCRIPT_ID: ${{ secrets.SCRIPT_ID }}
+          DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID }}
+        run: |
+          if [ -z "$CLASPRC_JSON" ] || [ -z "$SCRIPT_ID" ] || [ -z "$DEPLOYMENT_ID" ]; then
+            echo "::warning::Apps Script secrets are not set up yet, so nothing was deployed."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.ready == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.ready == 'true'
+        with:
+          node-version: 20
+
+      - name: Install clasp
+        if: steps.check.outputs.ready == 'true'
+        run: npm install -g @google/clasp@2.4.2
+
+      - name: Sign in
+        if: steps.check.outputs.ready == 'true'
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
+
+      - name: Download the live project
+        if: steps.check.outputs.ready == 'true'
+        env:
+          SCRIPT_ID: ${{ secrets.SCRIPT_ID }}
+        run: |
+          mkdir live && cd live
+          clasp clone "$SCRIPT_ID"
+          ls -la
+
+      - name: Replace only DashboardData
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          cd live
+          target=$(ls | grep -iE '^DashboardData\.(js|gs)$' | head -n1 || true)
+          if [ -z "$target" ]; then
+            echo "::error::DashboardData was not found in the Apps Script project, so nothing was changed."
+            exit 1
+          fi
+          cp ../script/DashboardData.gs "$target"
+          echo "Updated $target"
+
+      - name: Upload and deploy a new version
+        if: steps.check.outputs.ready == 'true'
+        env:
+          DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID }}
+        run: |
+          cd live
+          clasp push --force
+          clasp deploy --deploymentId "$DEPLOYMENT_ID" --description "GitHub ${GITHUB_SHA::7}"
