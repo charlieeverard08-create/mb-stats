@@ -82,7 +82,7 @@ const S = {
   day: null, // null = today; otherwise 'YYYY-MM-DD'
   calMonth: null, // null = this month; otherwise 'YYYY-MM'
   repMonth: null,
-  theme: ['auto', 'dark', 'light', 'temple', 'party'].includes(prefs.theme) ? prefs.theme : 'auto',
+  theme: ['auto', 'dark', 'light'].includes(prefs.theme) ? prefs.theme : 'auto',
   saving: false
 };
 function blankForm() {
@@ -1083,7 +1083,6 @@ async function submitBet() {
       return;
     }
     toast('Bet added' + movesText(j.moved));
-    confetti();
     msg.textContent = 'Added to your sheet.'; msg.className = 'small pos';
     if (document.activeElement) document.activeElement.blur();
     await load(false);
@@ -1607,7 +1606,6 @@ function openSettle(b) {
       closeSettle();
       if (j.queued) { toast('No signal: saved on your phone, sends automatically'); return; }
       toast('Settled ' + signed(v) + movesText(j.moved));
-      if (v > 0) confetti();
       await load(false);
     } catch (e) {
       msg.textContent = e.message; msg.className = 'small err';
@@ -2097,7 +2095,7 @@ function openCasinoActions(x) {
   $('#c-done').onclick = () => {
     const v = pnum($('#c-res').value.replace('−', '-'));
     if (v == null) return fail('Enter your profit or loss.');
-    go({ status: 'Done', result: v, wagered: x.wagerReq || x.wagered }, 'Finished ' + signed(v)).then(() => { if (v > 0) confetti(); });
+    go({ status: 'Done', result: v, wagered: x.wagerReq || x.wagered }, 'Finished ' + signed(v));
   };
   $('#c-edit').onclick = () => { closeSettle(); setTimeout(() => openCasinoForm(x), 220); };
   $('#c-del').onclick = async () => {
@@ -2240,8 +2238,8 @@ function setupPullToRefresh() {
 }
 
 /* ---------- settings & themes ---------- */
-const THEMES = [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light'], ['temple', 'Temple'], ['party', 'Party']];
-const THEME_BAR = { dark: '#0e1116', light: '#f5f6f8', party: '#ff3cac', temple: '#123524' };
+const THEMES = [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']];
+const THEME_BAR = { dark: '#0e1116', light: '#f5f6f8' };
 
 function applyTheme(t) {
   document.documentElement.setAttribute('data-theme', t);
@@ -2279,7 +2277,6 @@ function openSettings() {
   $$('[data-theme-pick]', sheet).forEach((b) => b.addEventListener('click', () => {
     S.theme = b.dataset.themePick; savePrefs(); applyTheme(S.theme);
     $$('[data-theme-pick]', sheet).forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
-    if (S.theme === 'party' || S.theme === 'temple') confetti();
   }));
   const comm = $('#set-comm');
   comm.addEventListener('input', () => { const v = pnum(comm.value); S.commission = v == null ? 0 : v; savePrefs(); if (S.tab === 'add') renderCalc(); });
@@ -2301,40 +2298,6 @@ function openSettings() {
     render();
   });
   sheet.onclick = (e) => { if (e.target === sheet) closeSettle(); };
-}
-
-function confetti() {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  if (S.theme === 'temple') { rockfall(); return; }
-  if (S.theme !== 'party') return;
-  const colours = ['#ff3cac', '#ffe53b', '#00f5ff', '#00f5a0', '#ff9a3c', '#b388ff', '#ffffff'];
-  for (let i = 0; i < 80; i++) {
-    const c = document.createElement('div');
-    c.className = 'confetti';
-    c.style.left = Math.random() * 100 + 'vw';
-    c.style.background = colours[i % colours.length];
-    c.style.animationDuration = 1.6 + Math.random() * 1.6 + 's';
-    c.style.animationDelay = Math.random() * 0.4 + 's';
-    c.style.transform = 'rotate(' + Math.random() * 360 + 'deg)';
-    document.body.appendChild(c);
-    setTimeout(() => c.remove(), 3800);
-  }
-}
-
-// Temple mode: carved stone blocks tumble down the screen.
-function rockfall() {
-  for (let i = 0; i < 26; i++) {
-    const r = document.createElement('div');
-    const size = 18 + Math.random() * 26;
-    r.className = 'rock';
-    r.style.width = size + 'px'; r.style.height = size * (0.8 + Math.random() * 0.4) + 'px';
-    r.style.left = Math.random() * 100 + 'vw';
-    r.style.setProperty('--spin', (Math.random() * 120 - 60) + 'deg');
-    r.style.animationDuration = 1.1 + Math.random() * 0.9 + 's';
-    r.style.animationDelay = Math.random() * 0.5 + 's';
-    document.body.appendChild(r);
-    setTimeout(() => r.remove(), 2800);
-  }
 }
 
 /* ---------- charts (plain SVG) ---------- */
