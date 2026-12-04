@@ -7,12 +7,14 @@
 }
 /* Dark (default) */
 :root, :root[data-theme="dark"] {
-  --bg: #101114;
-  --panel: #1c1d22;
-  --panel2: #2c2d33;
-  --line: #2c2d33;
-  --fg: #f2f2ef;
-  --muted: #a5a6ad;
+  --bg: #0f0e0c;
+  --panel: #1f1d1a;
+  --panel2: #2e2c27;
+  --line: #36332d;
+  --fg: #f4f0e6;
+  --muted: #aca799;
+  --edge: rgba(255, 244, 220, 0.07);
+  --lift: inset 0 1px 0 rgba(255, 244, 220, 0.05), 0 6px 18px rgba(0, 0, 0, 0.35);
   --accent: #c4f25c;
   --accent-soft: rgba(196, 242, 92, 0.16);
   --bad: #ff6b6b;
@@ -246,8 +248,8 @@ body.on-add .filters { display: none; }
 .theme-opt[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); font-weight: 650; }
 .swatch { width: 100%; height: 44px; border-radius: 9px; border: 1px solid rgba(127, 127, 127, 0.25); position: relative; overflow: hidden; }
 .swatch::after { content: ""; position: absolute; left: 12%; right: 12%; bottom: 10px; height: 6px; border-radius: 3px; background: var(--sw-accent); }
-.sw-auto { background: linear-gradient(135deg, #101114 50%, #f3f3ef 50%); --sw-accent: #c4f25c; }
-.sw-dark { background: #101114; --sw-accent: #c4f25c; }
+.sw-auto { background: linear-gradient(135deg, #0f0e0c 50%, #f3f3ef 50%); --sw-accent: #c4f25c; }
+.sw-dark { background: #0f0e0c; --sw-accent: #c4f25c; }
 .sw-light { background: #f3f3ef; --sw-accent: #4d7c0f; }
 .set-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
 .set-row .input { max-width: 110px; }
@@ -557,3 +559,11 @@ body { font-family: var(--font); -webkit-font-smoothing: antialiased; }
   background: var(--panel2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%23a5a6ad' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 14px center; }
 .type-select.unset { color: var(--muted); }
 .type-select option { color: var(--fg); background: var(--panel); }
+
+/* Dark mode depth: panels sit clearly above the warm background */
+:root:not([data-theme="light"]) .card, :root:not([data-theme="light"]) .b-tile:not(.b-today), :root:not([data-theme="light"]) .tile, :root:not([data-theme="light"]) .kpi { border: 1px solid var(--edge); box-shadow: var(--lift); }
+:root:not([data-theme="light"]) .tabbar { border: 1px solid var(--edge); }
+@media (prefers-color-scheme: light) {
+  :root[data-theme="auto"] .card, :root[data-theme="auto"] .b-tile:not(.b-today), :root[data-theme="auto"] .tile, :root[data-theme="auto"] .kpi { border: 0; box-shadow: none; }
+  :root[data-theme="auto"] .tabbar { border: 0; }
+}

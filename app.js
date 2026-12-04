@@ -2269,7 +2269,7 @@ function setupPullToRefresh() {
 
 /* ---------- settings & themes ---------- */
 const THEMES = [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']];
-const THEME_BAR = { dark: '#101114', light: '#f3f3ef' };
+const THEME_BAR = { dark: '#0f0e0c', light: '#f3f3ef' };
 
 function applyTheme(t) {
   document.documentElement.setAttribute('data-theme', t);
