@@ -594,11 +594,11 @@ function dayCardInner() {
   const bets = S.data.bets.filter((b) => b.date === day && (!S.book || b.book === S.book));
   const settled = bets.filter((b) => b.status === 'settled');
   const open = bets.filter((b) => b.status === 'open');
-  const expected = r2(sum(bets, (b) => b.expected));
   const actual = r2(sum(settled, (b) => b.profit));
   const settledExp = r2(sum(settled, (b) => b.expected));
   const diff = r2(actual - settledExp);
   const openExp = r2(sum(open, (b) => b.expected));
+  const expected = r2(actual + openExp);
   const pct = bets.length ? Math.round((settled.length / bets.length) * 100) : 0;
   const list = bets.map((b) => `
     <div class="row tap" data-open="${b.row}">
