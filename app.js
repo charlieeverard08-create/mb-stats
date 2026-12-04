@@ -855,11 +855,6 @@ function typeChoices() {
   DEFAULT_TYPES.forEach((t) => { if (!out.includes(t)) out.push(t); });
   return out;
 }
-function recentBooks() {
-  const out = [];
-  for (const b of S.data.bets) { if (!out.includes(b.book)) out.push(b.book); if (out.length >= 8) break; }
-  return out;
-}
 function recentMatches() {
   const out = [];
   for (const b of S.data.bets) { if (b.match && !out.includes(b.match)) out.push(b.match); if (out.length >= 30) break; }
@@ -883,17 +878,20 @@ function calcBet(type, backOdds, amount, layOdds, commissionPct) {
 
 VIEWS.add = function () {
   const f = S.form;
-  if (!f.type) f.type = typeChoices()[0] || 'Qualifying';
+  const types = typeChoices();
+  if (f.type && !types.includes(f.type)) types.unshift(f.type);
   return `<div class="stack"><section class="card">
     <p class="sub add-sub">Goes straight into your sheet as an open bet</p>
     ${f.freeBetId ? `<div class="fb-banner">Using your ${esc(f.book)} free bet. It comes off your Wallet when you add this. <button type="button" class="text-btn" id="fbCancel">Don't use it</button></div>` : ''}
     <form id="addForm" class="form" autocomplete="off" novalidate>
-      <div class="fl">Bet type</div>
-      <div class="chips wrap" id="typeChips">${typeChoices().map((t) => `<button type="button" class="chip" data-type="${esc(t)}" aria-pressed="${f.type === t}">${esc(t)}</button>`).join('')}</div>
+      <label class="fl" for="f-type">Bet type</label>
+      <select id="f-type" class="select input type-select${f.type ? '' : ' unset'}">
+        <option value="" disabled${f.type ? '' : ' selected'}>Choose a bet type</option>
+        ${types.map((t) => `<option value="${esc(t)}"${f.type === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}
+      </select>
 
       <label class="fl" for="f-book">Bookmaker</label>
       <input id="f-book" class="input" list="dl-books" value="${esc(f.book)}" placeholder="e.g. Betfred" autocapitalize="words" enterkeyhint="next">
-      <div class="chips wrap">${recentBooks().map((b) => `<button type="button" class="chip sm" data-pickbook="${esc(b)}">${esc(b)}</button>`).join('')}</div>
 
       <label class="fl" for="f-match">Event</label>
       <input id="f-match" class="input" list="dl-matches" value="${esc(f.match)}" placeholder="e.g. Arsenal vs Chelsea" autocapitalize="words" enterkeyhint="next">
@@ -1054,12 +1052,8 @@ function renderCalc() {
 function bindAdd() {
   const f = S.form;
   const refreshFields = () => { const w = $('#calcFields'); if (w) { w.innerHTML = calcFields(); bindCalcFields(); } renderCalc(); };
-  $$('#typeChips [data-type]').forEach((b) => b.addEventListener('click', () => {
-    f.type = b.dataset.type;
-    $$('#typeChips [data-type]').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
-    refreshFields();
-  }));
-  $$('[data-pickbook]').forEach((b) => b.addEventListener('click', () => { f.book = b.dataset.pickbook; $('#f-book').value = f.book; $('#f-match').focus(); }));
+  const ts = $('#f-type');
+  if (ts) ts.addEventListener('change', () => { f.type = ts.value; ts.classList.toggle('unset', !f.type); refreshFields(); });
   const bindField = (id, key) => { const el = $(id); if (el) el.addEventListener('input', () => { f[key] = el.value; renderCalc(); }); };
   bindField('#f-book', 'book'); bindField('#f-match', 'match');
   function bindCalcFields() {
@@ -1110,7 +1104,7 @@ async function submitBet() {
   btn.disabled = true; btn.textContent = 'Adding…'; msg.textContent = 'Sending to your sheet…'; msg.className = 'small muted';
   try {
     const j = await postSheet({ action: 'add', bet, useFreeBet: f.freeBetId || undefined, moves: movesForAdd(bet) }, true);
-    S.form = Object.assign(blankForm(), { type: f.type, match: f.match, mode: f.mode, ewTerms: f.ewTerms, keep: f.keep });
+    S.form = Object.assign(blankForm(), { match: f.match, mode: f.mode, ewTerms: f.ewTerms, keep: f.keep });
     if (j.queued) {
       toast('Saved on your phone');
       if (document.activeElement) document.activeElement.blur();
