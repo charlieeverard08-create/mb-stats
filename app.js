@@ -731,29 +731,65 @@ VIEWS.home = function () {
   const soon = w ? w.freeBets.filter((f) => f.expiry && f.expiry <= iso(addDays(now, 3))).sort((a, b) => (a.expiry < b.expiry ? -1 : 1)) : [];
   const cas = S.data.casino ? S.data.casino.filter((c) => c.status !== 'Done') : [];
   const monthName = now.toLocaleDateString('en-GB', { month: 'long' });
+  const todayOpen = todayBets.filter((b) => b.status === 'open');
+  const toCome = r2(sum(todayOpen, (b) => b.expected));
+  const todaySettled = todayBets.length - todayOpen.length;
+  // bankroll: bank + accounts + what open bets pay back (needs a bank balance), else just the accounts
+  const br = w && w.bank != null ? bankroll() : null;
+  const accounts = w ? r2(w.balances.reduce((a, b) => a + b.balance, 0)) : null;
+  // monthly target ring
+  const target = w ? w.target : 0;
+  const pct = target ? Math.max(0, Math.min(100, (month / target) * 100)) : 0;
+  const C = 2 * Math.PI * 15;
+  // free bets
+  const fbs = w ? w.freeBets.slice().sort((a, b) => ((a.expiry || '9') < (b.expiry || '9') ? -1 : 1)) : [];
+  const fbTotal = r2(sum(fbs, (f) => f.amount));
+  const fbNext = fbs.find((f) => f.expiry);
+  const fbNextText = fbNext ? expiryText(fbNext.expiry) : null;
+  // 2ups: an early payout that then failed to win shows as a big win (well over the small expected loss)
+  const ups = settled.filter((b) => /2\s*up/i.test(b.type));
+  const upHits = ups.filter((b) => b.profit != null && b.profit >= 5 && b.profit > n0(b.expected) + 5).length;
+  const upOpen = open.filter((b) => /2\s*up/i.test(b.type)).length;
   return `<div class="stack">
-    <section class="hero">
-      <div class="hero-label">${esc(monthName)} profit</div>
-      <div class="hero-num">${gbp(month)}</div>
-      <div class="hero-sub"><span class="delta ${tone(diff)}">${diff >= 0 ? '▲' : '▼'} ${gbp(Math.abs(diff))}</span> vs this point last month</div>
-      <div class="hero-foot">All time ${gbp(allTime)}</div>
-    </section>
-    <div class="tiles">
-      <button type="button" class="tile" id="tileToday"><span class="tile-label">Today</span><span class="tile-num ${tone(todayProfit)}">${signed(todayProfit)}</span><span class="tile-foot">${int(todayBets.length)} ${todayBets.length === 1 ? 'bet' : 'bets'} placed</span></button>
-      <button type="button" class="tile" data-go="bets:open"><span class="tile-label">Open bets</span><span class="tile-num">${int(open.length)}</span><span class="tile-foot">${gbp(liability)} liability</span></button>
-    </div>
     ${checkBanner()}
-    ${targetCard()}
+    <div class="bento">
+      <button type="button" class="b-tile b-today span2" id="tileToday">
+        <span class="b-label">Today's profit</span>
+        <span class="b-top"><span class="b-num">${signed(todayProfit)}</span><span class="b-side">${toCome ? signed(toCome) + ' to come<br>' : ''}${int(todayBets.length)} ${todayBets.length === 1 ? 'bet' : 'bets'}</span></span>
+        <span class="b-foot">${int(todaySettled)} settled · ${int(todayOpen.length)} still open</span>
+      </button>
+      <button type="button" class="b-tile" data-go="offers:balances">
+        <span class="b-label">${br ? 'Bankroll' : 'In accounts'}</span>
+        <span class="b-num">${br ? gbp0(br.total) : accounts != null ? gbp0(accounts) : '—'}</span>
+        <span class="b-foot">${br ? gbp0(br.bank) + ' in bank' : 'Add your bank balance'}</span>
+      </button>
+      ${target ? `<button type="button" class="b-tile b-ring" id="targetEdit">
+        <svg width="58" height="58" viewBox="0 0 36 36" role="img" aria-label="${Math.round(pct)}% of monthly target"><circle cx="18" cy="18" r="15" fill="none" style="stroke:var(--panel2)" stroke-width="5"/><circle cx="18" cy="18" r="15" fill="none" style="stroke:var(--accent)" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(C * pct / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 18 18)"/></svg>
+        <span><span class="b-label">Target</span><br><span class="b-num">${Math.round(pct)}%</span><br><span class="b-foot">${gbp0(month)} of ${gbp0(target)}</span></span>
+      </button>` : `<button type="button" class="b-tile" id="targetEdit"><span class="b-label">Target</span><span class="b-num">—</span><span class="b-foot">Tap to set one</span></button>`}
+      <button type="button" class="b-tile span2" data-go="stats:overview">
+        <span class="b-label">${esc(monthName)} profit</span>
+        <span class="b-num ${tone(month)}">${gbp(month)}</span>
+        <span class="b-foot"><span class="${tone(diff)}">${diff >= 0 ? '▲' : '▼'} ${gbp(Math.abs(diff))}</span> vs this point last month · all time ${gbp0(allTime)}</span>
+      </button>
+      ${open.length ? `<section class="b-tile b-open span2" aria-label="Open bets">
+        <div class="b-head"><h2>${int(open.length)} open ${open.length === 1 ? 'bet' : 'bets'}</h2><button type="button" class="chip" data-go="bets:open">View all</button></div>
+        <div class="list">${open.slice(0, 3).map(txnRow).join('')}</div>
+        <span class="b-foot">${gbp(liability)} liability · tap one to settle</span>
+      </section>` : ''}
+      <button type="button" class="b-tile" data-go="offers:freebets">
+        <span class="b-label">Free bets</span>
+        <span class="b-num">${gbp(fbTotal)}</span>
+        <span class="b-foot">${fbNext ? `<span class="${fbNextText.cls || 'warn-text'}">${esc(fbNext.bookie)} · ${esc(fbNextText.text)}</span>` : fbs.length ? int(fbs.length) + ' saved' : 'None saved'}</span>
+      </button>
+      <button type="button" class="b-tile" data-go="bets:all">
+        <span class="b-label">2up payouts</span>
+        <span class="b-num">${int(upHits)} of ${int(ups.length)}</span>
+        <span class="b-foot">${upOpen ? int(upOpen) + ' running now' : 'settled 2ups'}</span>
+      </button>
+      ${cas.length ? `<button type="button" class="b-tile span2" data-go="offers:casino"><span class="b-label">Casino offers in progress</span><span class="b-num">${int(cas.length)}</span><span class="b-foot">${signed(r2(sum(cas, (c) => c.expected)))} expected</span></button>` : ''}
+    </div>
     ${dayCard()}
-    ${open.length ? `<section class="card">
-      <div class="card-head"><div><h2>Open bets</h2><p class="sub">Tap to settle</p></div><button type="button" class="chip" data-go="bets:open">See all</button></div>
-      <div class="list">${open.slice(0, 5).map(txnRow).join('')}</div>
-    </section>` : ''}
-    ${soon.length ? `<section class="card">
-      <div class="card-head"><div><h2>Free bets expiring soon</h2><p class="sub">Next 3 days</p></div><button type="button" class="chip" data-go="offers:freebets">Wallet</button></div>
-      <div class="list">${soon.map((f) => { const e = expiryText(f.expiry); return `<div class="row tap" data-go="offers:freebets">${avatar(f.bookie)}<div class="main"><div class="title">${esc(f.bookie)} ${gbp(f.amount)}</div><div class="meta"><span class="${e.cls}">${esc(e.text)}</span>${f.note ? ' · ' + esc(f.note) : ''}</div></div></div>`; }).join('')}</div>
-    </section>` : ''}
-    ${cas.length ? `<button type="button" class="tile wide" data-go="offers:casino"><span class="tile-label">Casino offers in progress</span><span class="tile-num">${int(cas.length)}</span><span class="tile-foot">${signed(r2(sum(cas, (c) => c.expected)))} expected</span></button>` : ''}
   </div>`;
 };
 
@@ -2239,7 +2275,7 @@ function setupPullToRefresh() {
 
 /* ---------- settings & themes ---------- */
 const THEMES = [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']];
-const THEME_BAR = { dark: '#0e1116', light: '#f5f6f8' };
+const THEME_BAR = { dark: '#101114', light: '#f3f3ef' };
 
 function applyTheme(t) {
   document.documentElement.setAttribute('data-theme', t);

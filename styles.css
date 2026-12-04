@@ -1,32 +1,34 @@
 :root {
   --radius: 22px;
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --on-accent: #062417;
+  --font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --num: "Space Grotesk", Inter, system-ui, sans-serif;
+  --on-accent: #11140a;
+  --lime: #c4f25c; --on-lime: #11140a;
 }
 /* Dark (default) */
 :root, :root[data-theme="dark"] {
-  --bg: #0a0b0e;
-  --panel: #15171c;
-  --panel2: #1e2128;
-  --line: #262a32;
-  --fg: #f4f5f7;
-  --muted: #8b909c;
-  --accent: #3ddc97;
-  --accent-soft: rgba(61, 220, 151, 0.14);
+  --bg: #101114;
+  --panel: #1c1d22;
+  --panel2: #2c2d33;
+  --line: #2c2d33;
+  --fg: #f2f2ef;
+  --muted: #a5a6ad;
+  --accent: #c4f25c;
+  --accent-soft: rgba(196, 242, 92, 0.16);
   --bad: #ff6b6b;
   --warn: #f5b748;
   color-scheme: dark;
 }
 /* Light: chosen in settings, or Auto when the phone is in light mode */
 :root[data-theme="light"] {
-  --bg: #f5f6f8; --panel: #ffffff; --panel2: #eef0f3; --line: #e2e5ea; --fg: #12161c; --muted: #667085;
-  --accent: #10a467; --accent-soft: rgba(16, 164, 103, 0.12); --bad: #d64545; --warn: #c98a12;
+  --bg: #f3f3ef; --panel: #ffffff; --panel2: #ebebe5; --line: #e2e2dc; --fg: #16181b; --muted: #61646b;
+  --accent: #4d7c0f; --accent-soft: rgba(77, 124, 15, 0.12); --bad: #c0392b; --warn: #a86b00; --on-accent: #ffffff;
   color-scheme: light;
 }
 @media (prefers-color-scheme: light) {
   :root[data-theme="auto"] {
-    --bg: #f5f6f8; --panel: #ffffff; --panel2: #eef0f3; --line: #e2e5ea; --fg: #12161c; --muted: #667085;
-    --accent: #10a467; --accent-soft: rgba(16, 164, 103, 0.12); --bad: #d64545; --warn: #c98a12;
+    --bg: #f3f3ef; --panel: #ffffff; --panel2: #ebebe5; --line: #e2e2dc; --fg: #16181b; --muted: #61646b;
+    --accent: #4d7c0f; --accent-soft: rgba(77, 124, 15, 0.12); --bad: #c0392b; --warn: #a86b00; --on-accent: #ffffff;
     color-scheme: light;
   }
 }
@@ -244,9 +246,9 @@ body.on-add .filters { display: none; }
 .theme-opt[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); font-weight: 650; }
 .swatch { width: 100%; height: 44px; border-radius: 9px; border: 1px solid rgba(127, 127, 127, 0.25); position: relative; overflow: hidden; }
 .swatch::after { content: ""; position: absolute; left: 12%; right: 12%; bottom: 10px; height: 6px; border-radius: 3px; background: var(--sw-accent); }
-.sw-auto { background: linear-gradient(135deg, #0e1116 50%, #f5f6f8 50%); --sw-accent: #3ddc97; }
-.sw-dark { background: #0e1116; --sw-accent: #3ddc97; }
-.sw-light { background: #f5f6f8; --sw-accent: #10a467; }
+.sw-auto { background: linear-gradient(135deg, #101114 50%, #f3f3ef 50%); --sw-accent: #c4f25c; }
+.sw-dark { background: #101114; --sw-accent: #c4f25c; }
+.sw-light { background: #f3f3ef; --sw-accent: #4d7c0f; }
 .set-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
 .set-row .input { max-width: 110px; }
 .wide-btn { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel2); cursor: pointer; font-weight: 600; }
@@ -512,3 +514,40 @@ body { font-family: var(--font); -webkit-font-smoothing: antialiased; }
 .br-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
 .br-row small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
 .br-row b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ---------- BENTO look (Dec 2026). The previous look is on the classic-ui branch. ---------- */
+.hero-num, .tile-num, .kpi .big, .tv-hero, .calc-main, .b-num { font-family: var(--num); letter-spacing: -0.02em; }
+.card, .tile { border-radius: 24px; }
+.tabbar .tab-add .plus, .tabbar .tab-add .plus svg, .tabbar .tab-add[aria-current="page"] svg { color: var(--on-accent); }
+/* floating tab bar */
+.tabbar { left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); border-radius: 22px; padding: 6px 6px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); background: color-mix(in srgb, var(--panel) 96%, transparent); align-items: center; }
+.tabbar button { padding: 8px 0 6px; border-radius: 16px; }
+.tabbar button[aria-current="page"]:not(.tab-add) { background: var(--panel2); }
+.tabbar button[aria-current="page"] svg { color: var(--fg); }
+.tabbar .tab-add { justify-content: center; padding: 0; }
+.tabbar .tab-add .plus { width: 52px; height: 52px; border-radius: 18px; margin-top: 0; box-shadow: none; }
+.tabbar .tab-add[aria-current="page"] .plus { box-shadow: 0 0 0 4px var(--accent-soft); }
+@media (min-width: 800px) { .tabbar { max-width: 736px; margin: 0 auto; border-radius: 22px; } }
+#app { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
+/* home bento grid */
+.bento { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.bento > .span2 { grid-column: span 2; }
+.b-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 16px; border-radius: 24px; border: 0; background: var(--panel); color: var(--fg); text-align: left; font: inherit; min-width: 0; cursor: pointer; }
+.b-label { font-size: 13px; color: var(--muted); }
+.b-num { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; margin-top: 2px; }
+.b-foot { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+.b-today { background: var(--lime); color: var(--on-lime); padding: 18px; }
+.b-today .b-label, .b-today .b-foot { color: var(--on-lime); opacity: 0.75; font-weight: 600; }
+.b-today .b-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; width: 100%; }
+.b-today .b-num { font-size: 46px; line-height: 1; }
+.b-today .b-side { text-align: right; font-size: 13px; font-weight: 600; line-height: 1.45; }
+.b-ring { flex-direction: row; align-items: center; gap: 12px; }
+.b-ring svg { flex: 0 0 auto; }
+.b-ring .b-num { font-size: 22px; }
+.b-open { cursor: default; padding-bottom: 8px; }
+.b-open .b-head { display: flex; justify-content: space-between; align-items: center; width: 100%; }
+.b-open .b-head h2 { margin: 0; font-size: 15px; font-weight: 650; }
+.b-open .list { width: 100%; margin-top: 6px; }
+.b-open .txn { padding-left: 0; padding-right: 0; }
+.b-open .av { border-radius: 12px; }
+.warn-text { color: var(--warn); }
