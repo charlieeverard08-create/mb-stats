@@ -567,3 +567,5 @@ body { font-family: var(--font); -webkit-font-smoothing: antialiased; }
   :root[data-theme="auto"] .card, :root[data-theme="auto"] .b-tile:not(.b-today), :root[data-theme="auto"] .tile, :root[data-theme="auto"] .kpi { border: 0; box-shadow: none; }
   :root[data-theme="auto"] .tabbar { border: 0; }
 }
+
+.check-hint .ignore-btn { display: block; margin-top: 6px; padding: 6px 0 0; font-size: 13px; font-weight: 600; text-decoration: underline; }

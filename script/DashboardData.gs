@@ -88,6 +88,7 @@ function handle_(body) {
     if (body.action === 'addFreeBet') { addFreeBet_(ss, body); return { ok: true, wallet: readWallet_(ss, tz) }; }
     if (body.action === 'removeFreeBet') { removeFreeBet_(ss, body.id); return { ok: true, wallet: readWallet_(ss, tz) }; }
     if (body.action === 'saveNotes') { saveNotes_(ss, body.text); return { ok: true, wallet: readWallet_(ss, tz) }; }
+    if (body.action === 'ignoreCheck') { setIgnoredCheck_(ss, body.key, body.ignore !== false); return { ok: true, wallet: readWallet_(ss, tz) }; }
     if (body.action === 'setBank') { setBank_(ss, body.bank, body.pending); return { ok: true, wallet: readWallet_(ss, tz) }; }
     if (body.action === 'setTarget') { setTarget_(ss, body.target); return { ok: true, wallet: readWallet_(ss, tz) }; }
     if (body.action === 'casinoAdd') { casinoAdd_(ss, body.offer || {}); return { ok: true, casino: readCasino_(ss, tz) }; }
@@ -291,7 +292,7 @@ function readWallet_(ss, tz) {
   var bankCells = w ? w.getRange('M2:N3').getValues() : [['', ''], ['', '']];
   return { balances: balances, freeBets: freeBets, notes: n ? String(n.getRange('A1').getValue() || '') : '', target: target,
     bank: bankCells[0][0] === '' ? null : Number(bankCells[0][0]) || 0, pending: Number(bankCells[1][0]) || 0,
-    bankUpdated: fmt(bankCells[0][1], "yyyy-MM-dd'T'HH:mm") };
+    bankUpdated: fmt(bankCells[0][1], "yyyy-MM-dd'T'HH:mm"), ignoredChecks: readIgnoredChecks_(w) };
 }
 
 function setBalance_(ss, b) {
@@ -395,6 +396,25 @@ function saveNotes_(ss, text) {
 
 // Monthly target lives in Wallet!M1 (label in L1).
 // Bank account balance and pending withdrawals, kept beside the monthly target (L2:N3).
+// Bets whose "doesn't add up" warning you chose to ignore, one fingerprint per row in Wallet!P2:P.
+function readIgnoredChecks_(w) {
+  if (!w) return [];
+  var last = w.getLastRow();
+  if (last < 2) return [];
+  return w.getRange(2, 16, last - 1, 1).getValues().map(function (r) { return String(r[0] || '').trim(); }).filter(String);
+}
+function setIgnoredCheck_(ss, key, ignore) {
+  key = String(key || '').trim();
+  if (!key) throw new Error('Missing bet');
+  var sh = walletSheet_(ss);
+  var list = readIgnoredChecks_(sh).filter(function (k) { return k !== key; });
+  if (ignore) list.push(key);
+  var last = Math.max(sh.getLastRow(), 2);
+  sh.getRange('P1').setValue('Ignored checks').setFontWeight('bold');
+  sh.getRange(2, 16, last - 1, 1).clearContent();
+  if (list.length) sh.getRange(2, 16, list.length, 1).setValues(list.map(function (k) { return [k]; }));
+}
+
 function setBank_(ss, bank, pending) {
   var b = Number(bank), p = Number(pending || 0);
   if (!isFinite(b) || !isFinite(p)) throw new Error('Amounts must be numbers');

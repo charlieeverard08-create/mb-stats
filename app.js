@@ -141,7 +141,8 @@ function normalise(raw) {
     freeBets: (w.freeBets || []).map((f) => ({ id: String(f.id), bookie: String(f.bookie || ''), amount: Number(f.amount) || 0, expiry: toIsoDate(f.expiry), note: String(f.note || '') })),
     notes: String(w.notes || ''),
     target: Number(w.target) || 0,
-    bank: w.bank == null ? null : Number(w.bank) || 0, pending: Number(w.pending) || 0, bankUpdated: String(w.bankUpdated || '')
+    bank: w.bank == null ? null : Number(w.bank) || 0, pending: Number(w.pending) || 0, bankUpdated: String(w.bankUpdated || ''),
+    ignoredChecks: (w.ignoredChecks || []).map(String)
   } : null;
   const casino = Array.isArray(raw.casino) ? raw.casino.map((c) => ({
     id: String(c.id), date: toIsoDate(c.date) || iso(new Date()), site: String(c.site || ''), type: String(c.type || ''),
@@ -1125,7 +1126,7 @@ async function submitBet() {
 
 /* ---------- talking to the sheet, with an offline queue ---------- */
 const QUEUE_KEY = 'mb.queue';
-const QUEUEABLE = ['add', 'settle', 'edit', 'setBalance', 'adjustBalance', 'setBank', 'addFreeBet', 'removeFreeBet', 'setTarget', 'casinoAdd', 'casinoUpdate', 'casinoDelete'];
+const QUEUEABLE = ['add', 'settle', 'edit', 'ignoreCheck', 'setBalance', 'adjustBalance', 'setBank', 'addFreeBet', 'removeFreeBet', 'setTarget', 'casinoAdd', 'casinoUpdate', 'casinoDelete'];
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const getQueue = () => { try { return JSON.parse(store.get(QUEUE_KEY) || '[]'); } catch (e) { return []; } };
 const setQueue = (q) => { store.set(QUEUE_KEY, JSON.stringify(q)); showQueueState(); };
@@ -1177,6 +1178,7 @@ function queueLabel(p) {
   if (p.action === 'addFreeBet') return 'Free bet ' + p.bookie + ' ' + gbp(p.amount);
   if (p.action === 'removeFreeBet') return 'Remove a free bet';
   if (p.action === 'setBank') return 'Bank ' + gbp(p.bank);
+  if (p.action === 'ignoreCheck') return 'Hide a bet warning';
   if (p.action === 'setTarget') return 'Monthly target ' + gbp(p.target);
   if (p.action === 'casinoAdd') return 'Casino: add ' + p.offer.site;
   if (p.action === 'casinoUpdate') return 'Casino: update ' + p.offer.site;
@@ -1238,8 +1240,17 @@ function openQueue() {
 
 /* ---------- number checker ---------- */
 // Flags a bet whose figures don't add up. Uses your sheet's convention: lay stake = Lay Return - Lay Liability.
+// A bet's fingerprint for an ignored warning. Changing any of these figures brings the warning back.
+function checkKey(b) {
+  return [b.date, b.rawBook || b.book, b.match, b.rawType || b.type, b.backOdds, b.stake, b.fb, b.layOddsRaw || b.layOdds, b.layReturn, b.liability, b.expected].map((x) => (x == null ? '' : String(x))).join('|');
+}
+function checkIgnored(b) {
+  const w = S.data && S.data.wallet;
+  return !!(w && w.ignoredChecks && w.ignoredChecks.includes(checkKey(b)));
+}
 function checkBet(b) {
   if (b._check !== undefined) return b._check;
+  if (checkIgnored(b)) { b._check = ''; return ''; }
   let issue = '';
   const kind = calcKind(b.rawType || b.type);
   const lo = b.layOdds, LR = b.layReturn, L = b.liability;
@@ -1275,7 +1286,7 @@ function openEdit(b) {
   const issue = checkBet(b);
   const sheet = openSheet(`
     <h2>Edit bet</h2><p class="sub">${esc(b.book)} · ${fmtDay(b.date)}${b.time && b.time !== '00:00' ? ' ' + esc(b.time) : ''}</p>
-    ${issue ? `<div class="check-hint">⚠ ${esc(issue)}</div>` : ''}
+    ${issue ? `<div class="check-hint">⚠ ${esc(issue)}<button type="button" class="text-btn ignore-btn" id="e-ignore">It's correct, hide this warning</button></div>` : ''}
     <div class="edit-grid">
       <div class="full"><label class="fl" for="e-book">Bookmaker</label><input id="e-book" class="input" value="${v(b.rawBook || b.book)}" autocapitalize="words"></div>
       <div class="full"><label class="fl" for="e-match">Event</label><input id="e-match" class="input" value="${v(b.match)}" autocapitalize="words"></div>
@@ -1308,6 +1319,18 @@ function openEdit(b) {
     msg.textContent = 'Recalculated for a standard lay. Check, then save.'; msg.className = 'small muted';
   };
   $('#e-cancel').onclick = closeSettle;
+  const ig = $('#e-ignore', sheet);
+  if (ig) ig.onclick = async () => {
+    ig.disabled = true; ig.textContent = 'Hiding…';
+    try {
+      const key = checkKey(b), w = S.data.wallet;
+      if (w) { w.ignoredChecks = w.ignoredChecks || []; if (!w.ignoredChecks.includes(key)) w.ignoredChecks.push(key); }
+      await walletPost({ action: 'ignoreCheck', key, ignore: true });
+      if (w && S.data.wallet !== w && S.data.wallet && !S.data.wallet.ignoredChecks.includes(key)) S.data.wallet.ignoredChecks.push(key);
+      S.data.bets.forEach((x) => { delete x._check; });
+      closeSettle(); render(); toast('Warning hidden for this bet');
+    } catch (e) { msg.textContent = e.message; msg.className = 'small err'; ig.disabled = false; ig.textContent = "It's correct, hide this warning"; }
+  };
   $('#e-save').onclick = async () => {
     const book = $('#e-book').value.trim();
     if (!book) return fail('Bookmaker is missing.');

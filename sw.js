@@ -1,7 +1,7 @@
 // Caches the app itself so it opens instantly and works offline.
 // Your bets are never cached here: they always come fresh from your sheet.
-const VERSION = 'mb-v41';
-const SHELL = ['./', 'index.html', 'styles.css?v=41', 'app.js?v=41', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const VERSION = 'mb-v42';
+const SHELL = ['./', 'index.html', 'styles.css?v=42', 'app.js?v=42', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
