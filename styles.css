@@ -569,3 +569,9 @@ body { font-family: var(--font); -webkit-font-smoothing: antialiased; }
 }
 
 .check-hint .ignore-btn { display: block; margin-top: 6px; padding: 6px 0 0; font-size: 13px; font-weight: 600; text-decoration: underline; }
+
+/* Calendar: readable text on strongly coloured days */
+.cal-cell.pos.hi { color: #11140a; }
+.cal-cell.pos.hi .d { opacity: 0.7; }
+:root[data-theme="light"] .cal-cell.pos.hi { color: #ffffff; }
+@media (prefers-color-scheme: light) { :root[data-theme="auto"] .cal-cell.pos.hi { color: #ffffff; } }

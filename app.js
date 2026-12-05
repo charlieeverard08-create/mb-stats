@@ -1420,7 +1420,7 @@ function calendarCard(monthIso, id) {
     const ds = key + '-' + pad(d), v = byDay.get(ds);
     const a = v == null ? 0 : 0.18 + 0.82 * Math.min(1, Math.abs(v) / maxAbs);
     const bg = v == null ? '' : `style="--a:${a.toFixed(2)}"`;
-    cells.push(`<button type="button" class="cal-cell${v == null ? '' : v < 0 ? ' neg' : ' pos'}${ds === today ? ' today' : ''}${ds > today ? ' future' : ''}" data-calday="${ds}" ${bg} aria-label="${fmtDay(ds)}${v == null ? '' : ' ' + signed(v)}"><span class="d">${d}</span>${v == null ? '' : `<span class="v">${esc(Math.abs(v) >= 100 ? gbp0(v) : signed(v).replace('£', ''))}</span>`}</button>`);
+    cells.push(`<button type="button" class="cal-cell${v == null ? '' : v < 0 ? ' neg' : ' pos'}${v != null && a > 0.55 ? ' hi' : ''}${ds === today ? ' today' : ''}${ds > today ? ' future' : ''}" data-calday="${ds}" ${bg} aria-label="${fmtDay(ds)}${v == null ? '' : ' ' + signed(v)}"><span class="d">${d}</span>${v == null ? '' : `<span class="v">${esc(Math.abs(v) >= 100 ? gbp0(v) : signed(v).replace('£', ''))}</span>`}</button>`);
   }
   const prevKey = monthKey(new Date(y, m - 2, 1)), nextKey = monthKey(new Date(y, m, 1));
   return `<section class="card cal-card" id="${id}">
