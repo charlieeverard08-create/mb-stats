@@ -83,13 +83,14 @@ const S = {
   calMonth: null, // null = this month; otherwise 'YYYY-MM'
   repMonth: null,
   theme: ['auto', 'dark', 'light'].includes(prefs.theme) ? prefs.theme : 'auto',
+  accent: /^#[0-9a-f]{6}$/i.test(prefs.accent || '') ? prefs.accent.toLowerCase() : '',
   saving: false
 };
 function blankForm() {
   return { type: '', book: '', match: '', backOdds: '', amount: '', layOdds: '', over: {}, freeBetId: '', mode: 'standard', customLay: '', refund: '', keep: '', ewTerms: '0.25', placeLay: '' };
 }
 S.form = blankForm();
-const savePrefs = () => store.set(PREF_KEY, JSON.stringify({ period: S.period, bookSort: S.bookSort, commission: S.commission, exchange: S.exchange, theme: S.theme, rtp: prefs.rtp, srtp: prefs.srtp }));
+const savePrefs = () => store.set(PREF_KEY, JSON.stringify({ period: S.period, bookSort: S.bookSort, commission: S.commission, exchange: S.exchange, theme: S.theme, accent: S.accent, rtp: prefs.rtp, srtp: prefs.srtp }));
 
 const PERIODS = [
   ['month', 'Month'],
@@ -2294,9 +2295,38 @@ function setupPullToRefresh() {
 const THEMES = [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']];
 const THEME_BAR = { dark: '#0a0f1a', light: '#f3f3ef' };
 
+/* ---------- your own primary colour ---------- */
+const DEFAULT_ACCENT = '#c1ff49';
+const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const rgbHex = (c) => '#' + c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+function lum(h) { return hexRgb(h).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0); }
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const mix = (h, to, t) => rgbHex(hexRgb(h).map((v, i) => v + (hexRgb(to)[i] - v) * t));
+// Nudge a colour lighter or darker until it reads clearly (4.5:1) against the background.
+function readable(h, bg) {
+  const toward = lum(bg) > 0.4 ? '#000000' : '#ffffff';
+  for (let t = 0; t <= 1; t += 0.05) { const c = mix(h, toward, t); if (contrast(c, bg) >= 4.5) return c; }
+  return toward;
+}
+function applyAccent(light) {
+  const r = document.documentElement.style;
+  const names = ['--accent', '--accent-soft', '--on-accent', '--lime', '--on-lime'];
+  if (!S.accent || S.accent === DEFAULT_ACCENT) { names.forEach((n) => r.removeProperty(n)); return; }
+  const bg = light ? '#ffffff' : '#141c2b';
+  const accent = readable(S.accent, bg);
+  const onText = (c) => (contrast(c, '#11140a') >= contrast(c, '#ffffff') ? '#11140a' : '#ffffff');
+  const [R, G, B] = hexRgb(accent);
+  r.setProperty('--accent', accent);
+  r.setProperty('--accent-soft', `rgba(${R}, ${G}, ${B}, ${light ? 0.12 : 0.16})`);
+  r.setProperty('--on-accent', onText(accent));
+  r.setProperty('--lime', S.accent);
+  r.setProperty('--on-lime', onText(S.accent));
+}
+
 function applyTheme(t) {
   document.documentElement.setAttribute('data-theme', t);
   const light = t === 'light' || (t === 'auto' && window.matchMedia('(prefers-color-scheme: light)').matches);
+  applyAccent(light);
   const bar = THEME_BAR[t] && t !== 'dark' && t !== 'light' ? THEME_BAR[t] : light ? THEME_BAR.light : THEME_BAR.dark;
   const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.setAttribute('content', bar);
   if (S.data) drawCharts(); // charts read colours at draw time
@@ -2310,7 +2340,9 @@ function openSettings() {
     <p class="sub">Saved on this device</p>
     <div class="fl">Theme</div>
     <div class="themes">${THEMES.map(([k, l]) => `<button type="button" class="theme-opt" data-theme-pick="${k}" aria-pressed="${S.theme === k}"><span class="swatch sw-${k}"></span>${l}</button>`).join('')}</div>
-    <div class="set-row" style="margin-top:12px"><label for="set-comm">Exchange commission %</label><input id="set-comm" class="input" inputmode="decimal" value="${esc(S.commission)}"></div>
+    <div class="set-row" style="margin-top:12px"><label for="set-accent">Primary colour</label>
+      <span class="accent-pick"><input type="color" id="set-accent" value="${esc(S.accent || DEFAULT_ACCENT)}" aria-label="Choose primary colour"><button type="button" class="chip sm" id="set-accent-reset"${!S.accent || S.accent === DEFAULT_ACCENT ? ' hidden' : ''}>Reset</button></span></div>
+    <div class="set-row"><label for="set-comm">Exchange commission %</label><input id="set-comm" class="input" inputmode="decimal" value="${esc(S.commission)}"></div>
     <div class="set-row"><label for="set-ex">Lay exchange</label><input id="set-ex" class="input" value="${esc(S.exchange)}" autocapitalize="words" style="max-width:140px"></div>
     <p class="muted small" style="margin:0 0 4px">Balances update automatically when you add or settle a bet in the app. Liability comes off this exchange.</p>
     <div class="fl" style="margin-top:14px">Bookie logo</div>
@@ -2327,6 +2359,14 @@ function openSettings() {
   </div>`;
   sheet.hidden = false;
   requestAnimationFrame(() => sheet.classList.add('show'));
+  const ac = $('#set-accent', sheet), acReset = $('#set-accent-reset', sheet);
+  const setAccent = (v) => {
+    S.accent = v && v.toLowerCase() !== DEFAULT_ACCENT ? v.toLowerCase() : '';
+    savePrefs(); applyTheme(S.theme);
+    acReset.hidden = !S.accent;
+  };
+  ac.addEventListener('input', () => setAccent(ac.value));
+  acReset.onclick = () => { ac.value = DEFAULT_ACCENT; setAccent(''); };
   $$('[data-theme-pick]', sheet).forEach((b) => b.addEventListener('click', () => {
     S.theme = b.dataset.themePick; savePrefs(); applyTheme(S.theme);
     $$('[data-theme-pick]', sheet).forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
