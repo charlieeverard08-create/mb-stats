@@ -582,3 +582,14 @@ body { font-family: var(--font); -webkit-font-smoothing: antialiased; }
 .accent-pick input[type="color"]::-webkit-color-swatch-wrapper { padding: 3px; }
 .accent-pick input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 7px; }
 .swatch { --sw-accent: var(--lime) !important; }
+
+/* Bankroll rows are tappable; open-bets breakdown */
+button.br-row { width: 100%; background: none; border: 0; border-top: 1px solid var(--line); color: var(--fg); font: inherit; text-align: left; cursor: pointer; min-height: 44px; }
+button.br-row:hover b { color: var(--accent); }
+.br-row .chev { font-style: normal; color: var(--muted); margin-left: 8px; font-weight: 400; }
+.bankroll { cursor: default; }
+.br-sum { display: grid; gap: 6px; margin: 4px 0 6px; font-size: 14px; }
+.br-sum > div { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); }
+.br-sum b { color: var(--fg); font-variant-numeric: tabular-nums; }
+.ob-list .meta { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; }
+.ob-list .title { white-space: normal; }

@@ -1696,16 +1696,55 @@ function bankrollCard() {
   const w = S.data.wallet;
   if (w.bank == null) return `<button type="button" class="target-set" id="bankEdit">🏦 Add your bank balance to see your total bankroll</button>`;
   const r = bankroll();
-  const line = (l, v, sub) => `<div class="br-row"><span>${l}${sub ? `<small>${sub}</small>` : ''}</span><b>${gbp(v)}</b></div>`;
-  return `<section class="card bankroll" id="bankEdit" role="button" tabindex="0">
-    <div class="card-head"><div><h2>Total bankroll</h2><p class="sub">Estimate once open bets settle as expected · tap to update your bank</p></div></div>
+  const line = (attr, l, v, sub) => `<button type="button" class="br-row" ${attr}><span>${l}${sub ? `<small>${sub}</small>` : ''}</span><b>${gbp(v)}<i class="chev" aria-hidden="true">›</i></b></button>`;
+  return `<section class="card bankroll">
+    <div class="card-head"><div><h2>Total bankroll</h2><p class="sub">Estimate once open bets settle as expected</p></div></div>
     <div class="tv-hero">${gbp(r.total)}</div>
-    ${line('Bank account', r.bank, w.bankUpdated ? 'Updated ' + esc(agoText(w.bankUpdated)) : '')}
-    ${r.pending ? line('Pending withdrawals', r.pending) : ''}
-    ${line('Bookie and exchange accounts', r.accounts)}
-    ${line('Coming back from open bets', r.back, int(r.open) + ' open · stakes, liability and expected profit')}
+    ${line('id="bankEdit"', 'Bank account', r.bank, w.bankUpdated ? 'Updated ' + esc(agoText(w.bankUpdated)) + ' · tap to update' : 'Tap to update')}
+    ${r.pending ? line('data-bankedit', 'Pending withdrawals', r.pending) : ''}
+    ${line('id="brAccounts"', 'Bookie and exchange accounts', r.accounts)}
+    ${line('id="brOpen"', 'Coming back from open bets', r.back, int(r.open) + ' open · tap for the breakdown')}
   </section>`;
 }
+// Where the money from open bets is sitting, and what each bet should bring back.
+function openOpenBreakdown() {
+  const open = S.data.bets.filter((b) => b.status === 'open');
+  const exKey = logoKey(S.exchange || '');
+  const isEx = (b) => exKey && logoKey(b.book) === exKey;
+  const stakeAt = new Map();
+  let stakes = 0, liab = 0, exp = 0;
+  open.forEach((b) => {
+    const st = n0(b.stake), L = n0(b.liability);
+    stakes += st; liab += L; exp += n0(b.expected);
+    if (st) { const k = isEx(b) ? (S.exchange || b.book) : (b.rawBook || b.book); stakeAt.set(k, n0(stakeAt.get(k)) + st); }
+  });
+  const accts = Array.from(stakeAt.entries()).sort((a, b) => b[1] - a[1]);
+  const total = r2(stakes + liab + exp);
+  const row = (av, title, sub, amt, cls) => `<div class="row">${av}<div class="main"><div class="title">${title}</div>${sub ? `<div class="meta">${sub}</div>` : ''}</div><div class="right"><div class="amt ${cls || ''}">${amt}</div></div></div>`;
+  const bets = open.slice().sort((a, b) => (n0(b.stake) + n0(b.liability)) - (n0(a.stake) + n0(a.liability)));
+  openSheet(`
+    <h2>Coming back from open bets</h2>
+    <p class="sub">${int(open.length)} open ${open.length === 1 ? 'bet' : 'bets'} · if they all settle as expected</p>
+    <div class="tv-hero">${gbp(total)}</div>
+    <div class="br-sum">
+      <div><span>Back stakes at bookies</span><b>${gbp(r2(stakes))}</b></div>
+      <div><span>Liability on ${esc(S.exchange || 'the exchange')}</span><b>${gbp(r2(liab))}</b></div>
+      <div><span>Expected profit</span><b class="${tone(exp)}">${signed(r2(exp))}</b></div>
+    </div>
+    <h3 class="tv-h">Where the money is now</h3>
+    <div class="list ob-list">
+      ${liab ? row(avatar(S.exchange || 'Exchange'), esc(S.exchange || 'Exchange'), 'Lay liability, returned when the bets settle', gbp(r2(liab))) : ''}
+      ${accts.map(([k, v]) => row(avatar(k), esc(k), 'Back stakes', gbp(r2(v)))).join('')}
+    </div>
+    <h3 class="tv-h">Each bet</h3>
+    <div class="list ob-list">
+      ${bets.map((b) => row(avatar(b.book), esc(b.match || b.book), `${esc(b.book)} · ${esc(b.type)}<br>${n0(b.stake) ? gbp(b.stake) + ' stake + ' : ''}${gbp(n0(b.liability))} liability ${n0(b.expected) >= 0 ? '+' : '−'} ${gbp(Math.abs(n0(b.expected)))} expected`, gbp(r2(n0(b.stake) + n0(b.liability) + n0(b.expected))))).join('')}
+    </div>
+    <p class="small muted">Each bet's total is its stake plus liability plus expected profit. Whichever side wins, that money ends up back with the bookie or ${esc(S.exchange || 'the exchange')}. Free bet stakes aren't your money, so they aren't counted.</p>
+    <button type="button" class="text-btn" id="ob-close">Close</button>`);
+  $('#ob-close').onclick = closeSettle;
+}
+
 function openBank() {
   const w = S.data.wallet;
   const sheet = openSheet(`
@@ -1855,6 +1894,9 @@ function bindWallet() {
   }));
   const ba = $('#balAdd'); if (ba) ba.onclick = () => openDeposit();
   const bk = $('#bankEdit'); if (bk) bk.onclick = openBank;
+  $$('[data-bankedit]').forEach((el) => { el.onclick = openBank; });
+  const bo = $('#brOpen'); if (bo) bo.onclick = openOpenBreakdown;
+  const bac = $('#brAccounts'); if (bac) bac.onclick = () => { const l = $('#balances'); if (l) l.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   const be = $('#balEmpty'); if (be) be.onclick = () => { S.showEmpty = !S.showEmpty; render(); };
   const fa = $('#fbAdd'); if (fa) fa.onclick = openFreeBetForm;
   $$('[data-fbuse]').forEach((el) => el.addEventListener('click', () => {
