@@ -497,14 +497,24 @@ document.addEventListener('error', e => {
   logoNext(img);
 }, true);
 
+// An open bet with no lay yet (added before laying, e.g. waiting for the lay price to come in).
+function isUnlaid(b) {
+  if (b.status !== 'open') return false;
+  if (/trad/i.test(b.type)) return false;
+  if (b.legs && b.legs.length) return false;
+  return !(n0(b.liability) > 0) && !(n0(b.layReturn) > 0) && !(n0(b.layOdds) > 1);
+}
 function txnRow(b) {
   const issue = checkBet(b);
-  const right = b.status === 'open'
+  const unlaid = isUnlaid(b);
+  const right = unlaid
+    ? `<div class="amt"><span class="pill unlaid">Not laid</span></div><div class="meta">${gbp(n0(b.stake) || n0(b.fb))} @ ${esc(String(b.backOdds || '—'))}</div>`
+    : b.status === 'open'
     ? `<div class="amt"><span class="pill open">Open</span></div><div class="meta">exp. ${signed(b.expected)}</div>`
     : `<div class="amt ${tone(b.profit)}">${b.profit == null ? '—' : signed(b.profit)}</div>${b.expected != null ? `<div class="meta">exp. ${signed(b.expected)}</div>` : ''}`;
-  return `<div class="txn tap${issue ? ' flagged' : ''}" data-open="${b.row}">
+  return `<div class="txn tap${issue ? ' flagged' : ''}${unlaid ? ' unlaid' : ''}" data-open="${b.row}">
     ${avatar(b.book)}
-    <div class="main"><div class="title">${esc(b.match || b.book)}</div><div class="meta">${esc(b.book)} · ${esc(b.type)}${issue ? ' · <span class="warn">⚠ check</span>' : ''}</div></div>
+    <div class="main"><div class="title">${esc(b.match || b.book)}</div><div class="meta">${esc(b.book)} · ${esc(b.type)}${unlaid ? ' · <span class="bad-text">needs a lay</span>' : issue ? ' · <span class="warn">⚠ check</span>' : ''}</div></div>
     <div class="right">${right}</div>
   </div>`;
 }
@@ -646,19 +656,25 @@ function filteredBetsAll() {
 }
 
 function betList() {
-  const rows = filteredBetsAll();
-  if (!rows.length) return `<div class="card"><div class="empty">No bets match.</div></div>`;
+  const all = filteredBetsAll();
+  if (!all.length) return `<div class="card"><div class="empty">No bets match.</div></div>`;
+  // Unlaid bets are pinned to the top so they don't get forgotten.
+  const pinned = all.filter(isUnlaid);
+  const rows = all.filter((b) => !isUnlaid(b));
+  const pin = pinned.length ? `<div class="day-group"><div class="group-head"><span class="bad-text">Not laid yet</span><span>${int(pinned.length)}</span></div>
+      <section class="card list-card">${pinned.map(txnRow).join('')}</section></div>` : '';
+  if (!rows.length) return pin;
   const shown = rows.slice(0, S.betLimit);
   const groups = [];
   shown.forEach((b) => { const g = groups[groups.length - 1]; if (g && g.date === b.date) g.bets.push(b); else groups.push({ date: b.date, bets: [b] }); });
-  return groups.map((g) => {
+  return pin + groups.map((g) => {
     const dayAll = S.data.bets.filter((b) => b.date === g.date && b.status === 'settled');
     const tot = r2(sum(dayAll, (b) => b.profit));
     return `<div class="day-group"><div class="group-head"><span>${esc(dayLabel(g.date))}</span><span class="${tone(tot)}">${dayAll.length ? signed(tot) : ''}</span></div>
       <section class="card list-card">${g.bets.map(txnRow).join('')}</section></div>`;
   }).join('') +
     (rows.length > S.betLimit ? `<button class="more" id="more">Show more</button>` : '') +
-    `<div class="count">Showing ${int(shown.length)} of ${int(rows.length)} bets</div>`;
+    `<div class="count">Showing ${int(shown.length + pinned.length)} of ${int(all.length)} bets</div>`;
 }
 
 function bindView() {
@@ -706,7 +722,7 @@ function bindOpen(root) {
   $$('[data-open]', root).forEach((el) => el.addEventListener('click', () => {
     const b = S.data.bets.find((x) => String(x.row) === el.dataset.open);
     if (!b) return;
-    if (b.status === 'open') openSettle(b); else openEdit(b);
+    if (isUnlaid(b)) openEdit(b); else if (b.status === 'open') openSettle(b); else openEdit(b);
   }));
 }
 function bindMore() { const m = $('#more'); if (m) m.onclick = () => { S.betLimit += 40; refreshBetList(); }; }
@@ -753,6 +769,7 @@ VIEWS.home = function () {
   const upHits = ups.filter((b) => b.profit != null && b.profit >= 5 && b.profit > n0(b.expected) + 5).length;
   const upOpen = open.filter((b) => /2\s*up/i.test(b.type)).length;
   return `<div class="stack">
+    ${unlaidBanner()}
     ${checkBanner()}
     <div class="bento">
       <button type="button" class="b-tile b-today span2" id="tileToday">
@@ -776,7 +793,7 @@ VIEWS.home = function () {
       </button>
       ${open.length ? `<section class="b-tile b-open span2" aria-label="Open bets">
         <div class="b-head"><h2>${int(open.length)} open ${open.length === 1 ? 'bet' : 'bets'}</h2><button type="button" class="chip" data-go="bets:open">View all</button></div>
-        <div class="list">${open.slice(0, 3).map(txnRow).join('')}</div>
+        <div class="list">${open.slice().sort((a, b) => isUnlaid(b) - isUnlaid(a)).slice(0, 3).map(txnRow).join('')}</div>
         <span class="b-foot">${gbp(liability)} liability · tap one to settle</span>
       </section>` : ''}
       <button type="button" class="b-tile" data-go="offers:freebets">
@@ -1038,7 +1055,10 @@ function renderCalc() {
   const el = $('#calc'); if (!el) return;
   const fig = currentFigures(), c = fig.calc;
   if (!c) {
-    el.innerHTML = `<div class="calc-empty">${esc(fig.need || 'Enter back odds, ' + (calcKind(S.form.type) === 'snr' ? 'free bet' : 'stake') + ' and lay odds to work out your lay.')}</div>`;
+    const f = S.form, noLay = pnum(f.backOdds) > 1 && pnum(f.amount) > 0 && String(f.layOdds).trim() === '';
+    el.innerHTML = noLay && !fig.need
+      ? `<div class="calc-empty unlaid-note"><b>Not laying yet?</b> You can add it now. It'll be flagged red as <b>Not laid</b> and kept at the top of your open bets until you add the lay.</div>`
+      : `<div class="calc-empty">${esc(fig.need || 'Enter back odds, ' + (calcKind(S.form.type) === 'snr' ? 'free bet' : 'stake') + ' and lay odds to work out your lay.')}</div>`;
     return;
   }
   el.innerHTML = `
@@ -1251,7 +1271,7 @@ function checkIgnored(b) {
 }
 function checkBet(b) {
   if (b._check !== undefined) return b._check;
-  if (checkIgnored(b)) { b._check = ''; return ''; }
+  if (checkIgnored(b) || isUnlaid(b)) { b._check = ''; return ''; }
   let issue = '';
   const kind = calcKind(b.rawType || b.type);
   const lo = b.layOdds, LR = b.layReturn, L = b.liability;
@@ -1273,6 +1293,12 @@ function checkBet(b) {
   return issue;
 }
 
+function unlaidBanner() {
+  const un = S.data.bets.filter((b) => isUnlaid(b) && (!S.book || b.book === S.book));
+  if (!un.length) return '';
+  const b = un[0];
+  return `<button type="button" class="unlaid-banner" id="unlaidBanner"><b>${un.length === 1 ? '1 bet' : un.length + ' bets'} not laid yet</b><span>${esc(b.book)} · ${esc(b.match || b.type)} · ${gbp(n0(b.stake) || n0(b.fb))} @ ${esc(String(b.backOdds || '—'))}${un.length > 1 ? ' and ' + (un.length - 1) + ' more' : ''}. Tap to add the lay.</span></button>`;
+}
 function checkBanner() {
   const flagged = S.data.bets.filter((b) => b.status === 'open' && checkBet(b) && (!S.book || b.book === S.book));
   if (!flagged.length) return '';
@@ -1281,12 +1307,14 @@ function checkBanner() {
 
 /* ---------- edit a bet ---------- */
 function openEdit(b) {
+  const unlaid = isUnlaid(b);
   const types = typeChoices();
   if (!types.includes(b.rawType || b.type)) types.push(b.rawType || b.type);
   const v = (x) => (x == null ? '' : esc(String(x)));
   const issue = checkBet(b);
   const sheet = openSheet(`
-    <h2>Edit bet</h2><p class="sub">${esc(b.book)} · ${fmtDay(b.date)}${b.time && b.time !== '00:00' ? ' ' + esc(b.time) : ''}</p>
+    <h2>${unlaid ? 'Add the lay' : 'Edit bet'}</h2><p class="sub">${esc(b.book)} · ${fmtDay(b.date)}${b.time && b.time !== '00:00' ? ' ' + esc(b.time) : ''}</p>
+    ${unlaid ? `<div class="unlaid-hint">Not laid yet. Type your lay odds below and the lay works out automatically, then press Save. The liability comes off ${esc(S.exchange || 'your exchange')}.</div>` : ''}
     ${issue ? `<div class="check-hint">⚠ ${esc(issue)}<button type="button" class="text-btn ignore-btn" id="e-ignore">It's correct, hide this warning</button></div>` : ''}
     <div class="edit-grid">
       <div class="full"><label class="fl" for="e-book">Bookmaker</label><input id="e-book" class="input" value="${v(b.rawBook || b.book)}" autocapitalize="words"></div>
@@ -1320,6 +1348,11 @@ function openEdit(b) {
     msg.textContent = 'Recalculated for a standard lay. Check, then save.'; msg.className = 'small muted';
   };
   $('#e-cancel').onclick = closeSettle;
+  if (unlaid) {
+    const lo = $('#e-lo');
+    lo.addEventListener('input', () => { if (pnum(lo.value) > 1 || parseLegs(lo.value).length) $('#e-recalc').click(); });
+    setTimeout(() => lo.focus(), 250);
+  }
   const ig = $('#e-ignore', sheet);
   if (ig) ig.onclick = async () => {
     ig.disabled = true; ig.textContent = 'Hiding…';
@@ -1347,7 +1380,9 @@ function openEdit(b) {
     };
     const btn = $('#e-save'); btn.disabled = true; btn.textContent = 'Saving…';
     try {
-      const j = await postSheet({ action: 'edit', row: b.row, date: b.date, bookmaker: b.rawBook || b.book, match: b.match, fields }, true);
+      // Laying a bet that wasn't laid: the new liability leaves the exchange.
+      const moves = unlaid && fields.liability > 0 && status === 'Open' && S.exchange ? [{ bookie: S.exchange, delta: -r2(fields.liability) }] : [];
+      const j = await postSheet({ action: 'edit', row: b.row, date: b.date, bookmaker: b.rawBook || b.book, match: b.match, fields, moves }, true);
       closeSettle();
       if (j.queued) { toast('No signal: saved on your phone, sends automatically'); return; }
       toast('Bet updated');
@@ -1437,6 +1472,8 @@ function calendarCard(monthIso, id) {
 
 function bindOverviewExtras() {
   const t = $('#targetEdit'); if (t) t.onclick = openTarget;
+  const ub = $('#unlaidBanner');
+  if (ub) ub.onclick = () => { const un = S.data.bets.filter((x) => isUnlaid(x) && (!S.book || x.book === S.book)); if (un.length === 1) openEdit(un[0]); else { S.tab = 'bets'; S.betStatus = 'open'; window.scrollTo(0, 0); render(); } };
   const cb = $('#checkBanner');
   if (cb) cb.onclick = () => { const b = S.data.bets.find((x) => x.status === 'open' && checkBet(x) && (!S.book || x.book === S.book)); if (b) openEdit(b); };
   $$('[data-cal]').forEach((b) => b.addEventListener('click', () => {

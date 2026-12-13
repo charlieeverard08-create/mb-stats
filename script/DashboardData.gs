@@ -95,7 +95,7 @@ function handle_(body) {
     if (body.action === 'casinoUpdate') { casinoUpdate_(ss, body.id, body.offer || {}); return { ok: true, casino: readCasino_(ss, tz) }; }
     if (body.action === 'casinoDelete') { casinoDelete_(ss, body.id); return { ok: true, casino: readCasino_(ss, tz) }; }
     if (body.action === 'settle') { var st = settleBetFromApp_(sh, body); st.moved = applyMoves_(ss, body.moves); return st; }
-    if (body.action === 'edit') return editBetFromApp_(sh, body);
+    if (body.action === 'edit') { var ed = editBetFromApp_(sh, body); ed.moved = applyMoves_(ss, body.moves, 'bet'); return ed; }
     return { ok: false, error: 'Unknown action' };
   }
 }
