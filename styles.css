@@ -596,8 +596,9 @@ button.br-row:hover b { color: var(--accent); }
 
 /* Unlaid bets: red flag, pinned, banner */
 .pill.unlaid { background: rgba(240, 68, 56, 0.16); color: var(--bad); font-weight: 750; }
-.txn.unlaid .av { box-shadow: 0 0 0 2px var(--bad); }
-.txn.unlaid { box-shadow: inset 3px 0 0 var(--bad); }
+.txn.unlaid .av { box-shadow: none; outline: 2px solid var(--bad); outline-offset: 2px; }
+.txn.unlaid { background: rgba(240, 68, 56, 0.08); border-radius: 16px; padding-left: 12px; padding-right: 12px; margin: 4px 0; border-bottom-color: transparent; }
+.b-open .txn.unlaid { padding-left: 12px; padding-right: 12px; margin-left: -6px; margin-right: -6px; }
 .bad-text { color: var(--bad); font-weight: 650; }
 .unlaid-banner { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; padding: 14px 16px; border-radius: 18px; border: 1px solid var(--bad); background: rgba(240, 68, 56, 0.12); color: var(--fg); font: inherit; font-size: 14px; cursor: pointer; }
 .unlaid-banner b { color: var(--bad); font-size: 15px; }

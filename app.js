@@ -514,7 +514,7 @@ function txnRow(b) {
     : `<div class="amt ${tone(b.profit)}">${b.profit == null ? '—' : signed(b.profit)}</div>${b.expected != null ? `<div class="meta">exp. ${signed(b.expected)}</div>` : ''}`;
   return `<div class="txn tap${issue ? ' flagged' : ''}${unlaid ? ' unlaid' : ''}" data-open="${b.row}">
     ${avatar(b.book)}
-    <div class="main"><div class="title">${esc(b.match || b.book)}</div><div class="meta">${esc(b.book)} · ${esc(b.type)}${unlaid ? ' · <span class="bad-text">needs a lay</span>' : issue ? ' · <span class="warn">⚠ check</span>' : ''}</div></div>
+    <div class="main"><div class="title">${esc(b.match || b.book)}</div><div class="meta">${esc(b.book)} · ${esc(b.type)}${unlaid ? '' : issue ? ' · <span class="warn">⚠ check</span>' : ''}</div></div>
     <div class="right">${right}</div>
   </div>`;
 }
